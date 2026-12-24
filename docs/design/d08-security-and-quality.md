@@ -6,14 +6,14 @@ Status: partly done, see the table
 
 ## Security, quality, cost and reliability
 
-Deletion is fixed: it accepts only a complete video ID and matches it exactly, with automated tests. The most urgent remaining item is privacy, because videos, transcripts and logs are still tracked in git.
+Deletion is fixed: it accepts only a complete video ID and matches it exactly, with automated tests. Videos, transcripts and logs are no longer tracked in git, but older copies remain in the pushed history (ISS-0006).
 
 | Area | Gap | Proposed action |
 | --- | --- | --- |
 | Deletion | Fixed; previously matched part of a file name | Done: requires a full ID and matches it exactly |
 | Access | No login; the `REQUIRE_AUTH` setting has no effect (ISS-0007) | Build it before exposing beyond one machine |
 | Uploads | Only the declared content type is checked | Verify the file and limit its size |
-| Privacy | Videos, transcripts and logs tracked in git | Ignore `data/` and `logs/`, and untrack them |
+| Privacy | Older videos, transcripts and logs remain in git history | Decide whether to rewrite the history (ISS-0006) |
 | Answer quality | No measurement | Fixed videos with known answers |
 | Evidence | Sources and confidence always empty | Return clickable timestamps |
 | Cost | No limit on model calls | Daily cap and cached answers, enforced by the outbound gate |

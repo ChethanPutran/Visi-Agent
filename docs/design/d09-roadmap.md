@@ -2,7 +2,7 @@
 
 Purpose: order the work, say when each step is done, and list what is still undecided.
 
-Status: step 1 in progress
+Status: step 1 done on `fix/startup-and-project-docs`
 
 ## Roadmap and open questions
 

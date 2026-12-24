@@ -14,7 +14,7 @@ Requirements are never removed; work that does not fit this project stays under 
 - [ ] Set the daily Gemini limit, the longest video and the languages to support ([D09](docs/design/d09-roadmap.md)).
 
 ## Release 1: foundation
-1. [ ] Deletion fix (done in `b33bea3`, ISS-0001), untrack `data/` and `logs/` (ISS-0006), commit the current fixes.
+1. [x] Deletion fix (done in `b33bea3`, ISS-0001), untrack `data/` and `logs/` (ISS-0006), commit the current fixes.
 2. [ ] Catalogue with chunks, and saved jobs ([D02](docs/design/d02-architecture.md), ISS-0018).
 3. [ ] Outbound gate with video policies and a stand-in model ([D02](docs/design/d02-architecture.md), ISS-0025).
 4. [ ] Evaluation set, including questions the video cannot answer (ISS-0019).

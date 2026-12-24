@@ -8,3 +8,14 @@
 # Claude Code local notes
 CLAUDE.md
 .venv/
+
+# Runtime output and generated files
+data/
+logs/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+
+# Personal editor settings
+.vscode/
