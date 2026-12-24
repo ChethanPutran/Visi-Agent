@@ -10,7 +10,6 @@ Requirements are never removed; work that does not fit this project stays under 
 - [ ] Decide whether to remove the videos and transcripts from the pushed git history (ISS-0006).
 - [ ] Turn on the commit check in each clone: `git config core.hooksPath .githooks && git config commit.template .gitmessage`.
 - [ ] Turn on private vulnerability reporting on GitHub; `SECURITY.md` relies on it.
-- [ ] Choose a licence. The repository has none.
 - [ ] Set the daily Gemini limit, the longest video and the languages to support ([D09](docs/design/d09-roadmap.md)).
 
 ## Release 1: foundation
