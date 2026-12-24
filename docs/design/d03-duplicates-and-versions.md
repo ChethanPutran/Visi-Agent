@@ -42,6 +42,10 @@ Each version has a manifest:
 - Transcribe a few seconds beyond each changed chunk so sentences are not cut.
 - Keep replaced chunks for comparison. Search only the current manifest’s chunks.
 - A chunk shared by versions is deleted only when nothing references it.
+
+Built so far: chunks and their fingerprints. On re-encoded copies of two test videos, matching chunks differed in at most
+15% of bits and unrelated ones in at least 36%, so a threshold near 25% fits. Check it on more footage before relying on
+it. A stretch with no pause or scene change is cut by length, so an edit inside it can also change the chunks after it.
 - Refresh the summary after any change (one Gemini call, if the policy allows it).
 
 ### Version comparison (R7)

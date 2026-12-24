@@ -1,4 +1,4 @@
-"""The catalogue: a SQLite database with one record per video, and the processing jobs still to be done.
+"""The catalogue: a SQLite database with one record per video, its chunks, and the processing jobs still to be done.
 
 Details and processing status are stored as JSON in separate columns, so saving one never overwrites the other.
 """
@@ -9,9 +9,10 @@ from pathlib import Path
 from typing import List, NamedTuple, Optional, Tuple
 
 from src.services.video_processing.app.contracts.schemas import VideoProcessingStatus
+from src.shared.contracts.chunks import Chunk, Track
 from src.shared.contracts.video_metadata import VideoMetadata
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 LOCK_TIMEOUT_SECONDS = 10
 
 SCHEMA = """
@@ -27,6 +28,19 @@ CREATE TABLE IF NOT EXISTS jobs (
     state    TEXT NOT NULL CHECK (state IN ('queued', 'running')),
     attempts INTEGER NOT NULL DEFAULT 0,
     added_at TEXT NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS chunk_sets (
+    video_id TEXT PRIMARY KEY,
+    chunker  INTEGER NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS chunks (
+    video_id    TEXT NOT NULL,
+    track       TEXT NOT NULL CHECK (track IN ('speech', 'picture')),
+    position    INTEGER NOT NULL,
+    start       REAL NOT NULL,
+    "end"       REAL NOT NULL,
+    fingerprint TEXT NOT NULL,
+    PRIMARY KEY (video_id, track, position)
 ) STRICT;
 """
 
@@ -106,7 +120,35 @@ class Catalogue:
     def delete(self, video_id: str) -> None:
         with closing(self._connect()) as db, db:
             db.execute("DELETE FROM jobs WHERE video_id = ?", (video_id,))
+            db.execute("DELETE FROM chunks WHERE video_id = ?", (video_id,))
+            db.execute("DELETE FROM chunk_sets WHERE video_id = ?", (video_id,))
             db.execute("DELETE FROM videos WHERE id = ?", (video_id,))
+
+    def save_chunks(self, video_id: str, chunks: List[Chunk], chunker: int) -> None:
+        """Replace a video's chunks. Raises LookupError if the video is not recorded."""
+        with closing(self._connect()) as db, db:
+            # Writing first locks the database, so the video cannot be deleted before the chunks are in
+            db.execute("INSERT OR REPLACE INTO chunk_sets (video_id, chunker) VALUES (?, ?)", (video_id, chunker))
+            if db.execute("SELECT 1 FROM videos WHERE id = ?", (video_id,)).fetchone() is None:
+                raise LookupError(f"Video {video_id} does not exist; it may have been deleted")
+            db.execute("DELETE FROM chunks WHERE video_id = ?", (video_id,))
+            db.executemany(
+                'INSERT INTO chunks (video_id, track, position, start, "end", fingerprint) VALUES (?, ?, ?, ?, ?, ?)',
+                [(video_id, c.track.value, c.position, c.start, c.end, c.fingerprint) for c in chunks])
+
+    def has_chunks(self, video_id: str, chunker: int) -> bool:
+        """True if this chunker version has already been run, even if it found no chunks."""
+        with closing(self._connect()) as db:
+            return db.execute("SELECT 1 FROM chunk_sets WHERE video_id = ? AND chunker = ?",
+                              (video_id, chunker)).fetchone() is not None
+
+    def get_chunks(self, video_id: str) -> List[Chunk]:
+        """Speech chunks, then picture chunks, each in order."""
+        with closing(self._connect()) as db:
+            rows = db.execute(
+                'SELECT track, position, start, "end", fingerprint FROM chunks WHERE video_id = ? '
+                "ORDER BY track DESC, position", (video_id,)).fetchall()
+        return [Chunk(track=Track(t), position=p, start=a, end=b, fingerprint=f) for t, p, a, b, f in rows]
 
     def add_job(self, video_id: str, vision: bool) -> bool:
         """Queue a video, starting its attempts again. Returns False if it is being processed now."""

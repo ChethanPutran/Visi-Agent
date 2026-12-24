@@ -1,7 +1,7 @@
 import asyncio
 import uuid
 from datetime import datetime
-from typing import Dict, List, Optional, Any, Tuple
+from typing import Callable, Dict, List, Optional, Any, Tuple
 from fastapi import UploadFile
 from src.services.llm_service.app.llm_service import LLMService
 from src.shared.contracts.video_metadata import VideoMetadata
@@ -12,16 +12,20 @@ from src.services.api_gateway.app.schemas.video_schemas import VideoStatus
 from src.services.video_processing.app.contracts.schemas import VideoProcessingStatus, ProcessingStage, ProcessingStageInfo
 from src.shared.logging.logger import get_logger
 from src.services.video_processing.app.processors.video_pipeline import VideoPipeline
+from src.services.video_processing.app.processors.chunker import CHUNKER_VERSION, build_chunks
+from src.shared.contracts.chunks import Chunk
 
 logger = get_logger(__name__)
 
 class VideoService:
     def __init__(self, repository: VideoRepository, queue_provider: QueueService, mcp_service: LLMService,
-                 pipeline: VideoPipeline):
+                 pipeline: VideoPipeline, chunker: Callable[[str], List[Chunk]] = build_chunks):
         self.repository = repository
         self.video_queue = queue_provider
         self.mcp_manager = mcp_service
         self.pipeline = pipeline
+        self.chunker = chunker
+        self._backfill: Optional[asyncio.Task] = None
 
         # Limit GPU tasks to avoid OOM - can be tuned based on GPU capacity and model size
         self.semaphore = None  # Initialized in lifespan with num_workers
@@ -109,6 +113,7 @@ class VideoService:
 
     async def start(self, num_workers: int = 1):
         """Queue the saved jobs, then start multiple worker loops"""
+        self._backfill = asyncio.create_task(self._chunk_older_videos())
         for video_id in self.repository.catalogue.queued_jobs():
             await self.video_queue.push({"video_id": video_id})
 
@@ -126,6 +131,10 @@ class VideoService:
 
     async def end(self):
         """Gracefully stop asyncio worker tasks"""
+        if self._backfill:
+            self._backfill.cancel()
+            await asyncio.gather(self._backfill, return_exceptions=True)
+            self._backfill = None
         if not self.workers:
             return
 
@@ -143,6 +152,27 @@ class VideoService:
             logger.warning("Workers timed out during shutdown.")
         finally:
             self.workers = []
+
+    async def ensure_chunks(self, video_id: str) -> None:
+        """Split a video into chunks, unless the current chunker already has.
+
+        A failure is logged and not raised: the transcript and summary do not depend on chunks.
+        """
+        catalogue = self.repository.catalogue
+        metadata = await self.repository.get_video_metadata(video_id)
+        if not metadata or catalogue.has_chunks(video_id, CHUNKER_VERSION):
+            return
+        try:
+            chunks = await asyncio.to_thread(self.chunker, metadata.storage_path)
+            catalogue.save_chunks(video_id, chunks, CHUNKER_VERSION)
+            logger.info(f"Saved {len(chunks)} chunks for video {video_id}")
+        except Exception:
+            logger.exception(f"Could not split video {video_id} into chunks")
+
+    async def _chunk_older_videos(self) -> None:
+        """Give chunks to videos that have none, one at a time."""
+        for metadata in self.repository.catalogue.list_metadata():
+            await self.ensure_chunks(metadata.id)
 
     async def add_video_to_queue(self, video_id: str, enable_vision_analysis: bool = True):
         """Add video to processing queue. Does nothing if it is being processed now."""
@@ -228,6 +258,12 @@ class VideoService:
                                           data={"current_stage": ProcessingStage.COMPLETED,
                                                 "message": "Saving results..."})
                 await self._save_processing_results(video_id, result)
+
+            if result.get("success"):
+                await self._update_status(video_id, status_obj, VideoStatus.PROCESSING,
+                                          data={"current_stage": ProcessingStage.INDEXING,
+                                                "message": "Splitting into chunks..."})
+                await self.ensure_chunks(video_id)
 
             # MCP Integration
             if auto_load_mcp and result.get("success"):
