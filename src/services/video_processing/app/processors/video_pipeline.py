@@ -3,14 +3,9 @@ import asyncio
 import os
 import tempfile
 import pathlib
-from PIL import Image
-import cv2
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 from datetime import datetime
 from typing import Dict,Any, List
-# from sentence_transformers import MultiModalBERT # Or CLIP
-import torch
-from transformers import CLIPProcessor, CLIPModel
 from src.services.llm_service.app.llm_service import LLMService
 from src.shared.contracts.video_metadata import VideoMetadata, VideoFormat
 from src.services.video_processing.app.processors.text.summarizer import TextSummarizer
@@ -31,53 +26,9 @@ class VideoPipeline:
         self.video_processor = VideoProcessor(llm_service)
         self.text_processor = TextSummarizer(llm_service)
         self.transcriber = Transcriber()
-        self.clip_processor = CLIPProcessor.from_pretrained("openai/clip-vit-base-patch32")
-        self.clip_model = CLIPModel.from_pretrained("openai/clip-vit-base-patch32")
 
     async def generate_summary(self, video_id, transcript, frames_data):
         return await self.text_processor.generate_summary(video_id, transcript, frames_data)
-
-    def process_video_to_store(self, paired_data: List[Dict]):
-        """
-        paired_data: Output from VideoProcessor.get_frames_for_segments
-        """
-        entries = []
-        
-        with torch.no_grad():
-            for pair in paired_data:
-                # 1. Embed the Text Caption
-                text_inputs = self.clip_processor(text=[pair['text']], return_tensors="pt", padding=True).to(self.device)
-                text_embeds = self.clip_model.get_text_features(**text_inputs)
-                text_embeds /= text_embeds.norm(p=2, dim=-1, keepdim=True)
-                
-                entries.append({
-                    "values": text_embeds.cpu().numpy().tolist()[0],
-                    "metadata": {
-                        "text": pair['text'],
-                        "start": pair['start'],
-                        "type": "audio_caption"
-                    }
-                })
-
-                # 2. Embed the representative frames in the batch
-                for f_data in pair['frame_batch']:
-                    # Convert OpenCV (BGR) to PIL (RGB) for CLIP
-                    pil_img = Image.fromarray(cv2.cvtColor(f_data['image'], cv2.COLOR_BGR2RGB))
-                    
-                    img_inputs = self.clip_processor(images=pil_img, return_tensors="pt").to(self.device)
-                    img_embeds = self.clip_model.get_image_features(**img_inputs)
-                    img_embeds /= img_embeds.norm(p=2, dim=-1, keepdim=True)
-
-                    entries.append({
-                        "values": img_embeds.cpu().numpy().tolist()[0],
-                        "metadata": {
-                            "text": pair['text'], # Link to transcript text
-                            "timestamp": f_data['timestamp'],
-                            "type": "visual_frame"
-                        }
-                    })
-        return entries
-    
 
     async def process(self, video_path: str, video_id: str, enable_vision_analysis: bool = True, callback=None,
                       transcript: Optional[Dict[str, Any]] = None, summary: Optional[str] = None,

@@ -3,11 +3,22 @@ Logging configuration for the application
 """
 import logging
 import logging.config
+import os
 from pathlib import Path
 from typing import Dict, Any
 import json
 
 from .settings import settings
+
+# Libraries that report every request and file they look for. Their errors are still shown
+NOISY_LOGGERS = {
+    "httpx": logging.WARNING,
+    "httpx2": logging.WARNING,
+    "httpcore": logging.WARNING,
+    "httpcore2": logging.WARNING,
+    "sentence_transformers": logging.WARNING,
+    "huggingface_hub": logging.ERROR,  # it warns on every start that no token is set
+}
 
 def get_logging_config(log_level: str) -> Dict[str, Any]:
     """
@@ -97,10 +108,15 @@ def setup_logging(log_level: str = None):
     """
     Setup logging configuration
     """
+    # Read by the model libraries when first imported, so set before the app is
+    os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+    os.environ.setdefault("HF_HUB_VERBOSITY", "error")  # it resets its own level when imported
     config = get_logging_config(log_level or settings.LOG_LEVEL)
     logging.config.dictConfig(config)
     
     # Set third-party loggers
+    for name, level in NOISY_LOGGERS.items():
+        logging.getLogger(name).setLevel(level)
     # logging.getLogger("openai").setLevel(logging.WARNING)
     # logging.getLogger("httpx").setLevel(logging.WARNING)
     # logging.getLogger("httpcore").setLevel(logging.WARNING)

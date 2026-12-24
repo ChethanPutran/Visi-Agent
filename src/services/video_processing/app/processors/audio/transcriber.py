@@ -7,6 +7,7 @@ import torch
 import whisper
 from src.shared.config.settings import settings
 from src.shared.logging.logger import get_logger
+from src.shared.model_cache import model_folder
 from typing import Any, Dict
 import threading
 
@@ -44,7 +45,8 @@ class Transcriber:
 
                     self._model = whisper.load_model(
                         settings.WHISPER_MODEL,
-                        device=device
+                        device=device,
+                        download_root=model_folder("whisper")  # downloads only if the file is not there
                     )
         return self._model
 

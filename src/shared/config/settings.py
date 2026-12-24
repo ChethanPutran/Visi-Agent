@@ -93,6 +93,7 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: Optional[SecretStr] = Field(None, validation_alias="GEMINI_API_KEY")
 
     # --- Whisper (Auto-detect CUDA for IISc CDS Servers) ---
+    MODEL_DIR: str = "./data/models"  # downloaded models are kept here and reused
     WHISPER_MODEL: str = "base"
     WHISPER_DEVICE: str = "cuda" if os.path.exists("/dev/nvidia0") else "cpu"
     
