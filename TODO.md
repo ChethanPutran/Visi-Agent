@@ -14,7 +14,7 @@ Requirements are never removed; work that does not fit this project stays under 
 ## Release 1: foundation
 1. [x] Deletion fix (done in `b33bea3`, ISS-0001), untrack `data/` and `logs/` (ISS-0006), commit the current fixes.
 2. [x] Catalogue with chunks, and saved jobs ([D02](docs/design/d02-architecture.md), ISS-0018). Versions of a video come with step 7.
-3. [ ] Outbound gate with video policies and a stand-in model ([D02](docs/design/d02-architecture.md), ISS-0025).
+3. [x] Outbound gate with video policies and a stand-in model ([D02](docs/design/d02-architecture.md), ISS-0025).
 4. [ ] Evaluation set, including questions the video cannot answer (ISS-0019).
 5. [x] Duplicate detection, R5 ([D03](docs/design/d03-duplicates-and-versions.md)).
 6. [ ] Multi-video questions, R8 ([D04](docs/design/d04-questions-and-answers.md), ISS-0013).

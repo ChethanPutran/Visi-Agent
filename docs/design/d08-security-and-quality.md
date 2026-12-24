@@ -16,7 +16,7 @@ Deletion is fixed: it accepts only a complete video ID and matches it exactly, w
 | Privacy | Fixed; runtime files were tracked in git | Done: `data/` and `logs/` are ignored. Older copies are test videos and stay in the history (ISS-0006) |
 | Answer quality | No measurement | Fixed videos with known answers |
 | Evidence | Sources and confidence always empty | Return clickable timestamps |
-| Cost | No limit on model calls | Daily cap and cached answers, enforced by the outbound gate |
+| Cost | Fixed for Gemini: there was no limit on model calls | Done: daily cap and cached summaries, enforced by the outbound gate |
 | Reliability | Fixed; queued jobs were lost on restart | Done: jobs are saved in the catalogue |
 | Testing | Existing tests do not run | Rewrite with a stand-in model |
 | Deployment | Dockerfile and dependency list incomplete | Declare all dependencies |

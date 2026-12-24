@@ -473,6 +473,8 @@ APP_ENV=development
 GEMINI_API_KEY=your_gemini_api_key
 # true: summaries and answers quote the transcript, and Gemini is not called
 LLM_MOCK=false
+# Gemini calls allowed each day. Videos are private, and send nothing, until you allow it in the page
+GEMINI_DAILY_LIMIT=50
 
 VECTOR_PROVIDER=faiss
 VECTOR_DB_PATH=./data/vectors

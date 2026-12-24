@@ -1,4 +1,5 @@
-"""The catalogue: a SQLite database with one record per video, its chunks, and the processing jobs still to be done.
+"""The catalogue: a SQLite database with one record per video, its chunks, the processing jobs still to be done, and
+what was sent to the model.
 
 Details and processing status are stored as JSON in separate columns, so saving one never overwrites the other.
 """
@@ -10,9 +11,9 @@ from typing import List, NamedTuple, Optional, Tuple
 
 from src.services.video_processing.app.contracts.schemas import VideoProcessingStatus
 from src.shared.contracts.chunks import Chunk, Track
-from src.shared.contracts.video_metadata import VideoMetadata
+from src.shared.contracts.video_metadata import VideoMetadata, VideoPolicy
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 LOCK_TIMEOUT_SECONDS = 10
 
 SCHEMA = """
@@ -41,6 +42,16 @@ CREATE TABLE IF NOT EXISTS chunks (
     "end"       REAL NOT NULL,
     fingerprint TEXT NOT NULL,
     PRIMARY KEY (video_id, track, position)
+) STRICT;
+CREATE TABLE IF NOT EXISTS sent (
+    at       TEXT NOT NULL,
+    video_id TEXT NOT NULL,
+    what     TEXT NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS summary_cache (
+    video_id TEXT PRIMARY KEY,
+    key      TEXT NOT NULL,
+    summary  TEXT NOT NULL
 ) STRICT;
 """
 
@@ -72,11 +83,14 @@ class Catalogue:
         return sqlite3.connect(self._database, timeout=LOCK_TIMEOUT_SECONDS)
 
     def save_metadata(self, metadata: VideoMetadata) -> None:
-        """Add a video, or replace the details of an existing one."""
+        """Add a video, or replace the details of an existing one. Keeps the policy of an existing one."""
         with closing(self._connect()) as db, db:
             db.execute(
                 "INSERT INTO videos (id, uploaded_at, metadata) VALUES (?, ?, ?) "
-                "ON CONFLICT (id) DO UPDATE SET uploaded_at = excluded.uploaded_at, metadata = excluded.metadata",
+                "ON CONFLICT (id) DO UPDATE SET uploaded_at = excluded.uploaded_at, "
+                # Only set_policy changes it, so that saving details read earlier cannot loosen it
+                "metadata = json_set(excluded.metadata, '$.policy', "
+                "coalesce(json_extract(videos.metadata, '$.policy'), 'private'))",
                 (metadata.id, metadata.upload_time.isoformat(), metadata.model_dump_json()))
 
     def add_if_missing(self, metadata: VideoMetadata, status: Optional[VideoProcessingStatus]) -> bool:
@@ -92,6 +106,43 @@ class Catalogue:
         with closing(self._connect()) as db:
             row = db.execute("SELECT metadata FROM videos WHERE id = ?", (video_id,)).fetchone()
         return VideoMetadata.model_validate_json(row[0]) if row else None
+
+    def set_policy(self, video_id: str, policy: VideoPolicy) -> bool:
+        """Returns False if the video is not recorded."""
+        with closing(self._connect()) as db, db:
+            changed = db.execute("UPDATE videos SET metadata = json_set(metadata, '$.policy', ?) WHERE id = ?",
+                                 (policy.value, video_id))
+            return changed.rowcount == 1
+
+    def record_call(self, video_id: str, what: str, daily_limit: int) -> bool:
+        """Note a model call. Returns False, noting nothing, if today's limit is used up."""
+        now = datetime.now()
+        with closing(self._connect()) as db, db:
+            added = db.execute(
+                "INSERT INTO sent (at, video_id, what) SELECT ?, ?, ? "
+                "WHERE (SELECT count(*) FROM sent WHERE date(at) = ?) < ?",
+                (now.isoformat(), video_id, what, now.date().isoformat(), daily_limit))
+            return added.rowcount == 1
+
+    def calls_today(self) -> int:
+        with closing(self._connect()) as db:
+            return db.execute("SELECT count(*) FROM sent WHERE date(at) = ?",
+                              (datetime.now().date().isoformat(),)).fetchone()[0]
+
+    def sent_log(self) -> List[Tuple[str, str]]:
+        """(video ID, kind of data) for every model call, oldest first. Kept after a video is deleted."""
+        with closing(self._connect()) as db:
+            return db.execute("SELECT video_id, what FROM sent ORDER BY rowid").fetchall()
+
+    def cached_summary(self, video_id: str, key: Optional[str] = None) -> Optional[str]:
+        with closing(self._connect()) as db:
+            row = db.execute("SELECT key, summary FROM summary_cache WHERE video_id = ?", (video_id,)).fetchone()
+        return row[1] if row and key in (None, row[0]) else None
+
+    def cache_summary(self, video_id: str, key: str, summary: str) -> None:
+        with closing(self._connect()) as db, db:
+            db.execute("INSERT OR REPLACE INTO summary_cache (video_id, key, summary) VALUES (?, ?, ?)",
+                       (video_id, key, summary))
 
     def find_by_hash(self, content_hash: str) -> List[VideoMetadata]:
         """Videos with exactly this file content, earliest first."""
@@ -133,6 +184,7 @@ class Catalogue:
             db.execute("DELETE FROM jobs WHERE video_id = ?", (video_id,))
             db.execute("DELETE FROM chunks WHERE video_id = ?", (video_id,))
             db.execute("DELETE FROM chunk_sets WHERE video_id = ?", (video_id,))
+            db.execute("DELETE FROM summary_cache WHERE video_id = ?", (video_id,))
             db.execute("DELETE FROM videos WHERE id = ?", (video_id,))
 
     def save_chunks(self, video_id: str, chunks: List[Chunk], chunker: int) -> None:

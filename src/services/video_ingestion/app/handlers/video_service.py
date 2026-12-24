@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Callable, Dict, List, Optional, Any, Tuple
 from fastapi import UploadFile
 from src.services.llm_service.app.llm_service import LLMService
-from src.shared.contracts.video_metadata import VideoMetadata
+from src.shared.contracts.video_metadata import VideoMetadata, VideoPolicy
 from src.shared.storage.repository.video_repository import VideoRepository
 from src.shared.storage.factories import QueueService
 from src.shared.contracts.video_metadata import VideoMetadata
@@ -319,7 +319,7 @@ class VideoService:
         """Upload a batch of videos"""
         return [await self.upload_video(file) for file in files]
 
-    async def upload_video(self, file: UploadFile) -> Upload:
+    async def upload_video(self, file: UploadFile, policy: VideoPolicy = VideoPolicy.PRIVATE) -> Upload:
         """Store a video, unless this exact file is already in the library.
 
         A re-encoded copy is stored, and reported so that the user can decide which to keep.
@@ -339,6 +339,7 @@ class VideoService:
 
                 metadata = await self.pipeline.get_metadata(video_path, video_id, file)
                 metadata.content_hash = content_hash
+                metadata.policy = policy
                 await self.repository.save_video_metadata(metadata)
 
             await self.ensure_chunks(video_id)
@@ -380,13 +381,21 @@ class VideoService:
             return None
 
     async def get_video_summary(self, video_id: str) -> Optional[str]:
-        """Get video summary"""
-        try:
-            summary = await self.repository.get_summary(video_id)
+        """The saved summary, or a new one if the video may be sent to the model and has none yet."""
+        summary = await self.repository.get_summary(video_id)
+        if summary or not self.mcp_manager or self.repository.catalogue.has_job(video_id):
             return summary
-        except Exception as e:
-            logger.error(f"Error getting summary: {str(e)}")
+        transcript = await self.repository.get_transcript(video_id)
+        if not transcript or not transcript.get("text", "").strip():
             return None
+        summary = await self.mcp_manager.generate_summary(video_id, transcript)
+        if summary:
+            await self.repository.save_summary(video_id, summary)
+        return summary
+
+    def set_policy(self, video_id: str, policy: VideoPolicy) -> bool:
+        """Returns False if there is no such video."""
+        return self.repository.catalogue.set_policy(video_id, policy)
 
     async def list_videos(self, page: int = 1, limit: int = 20,
                           status: Optional[str] = None) -> Tuple[List[VideoMetadata], int]:

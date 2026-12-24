@@ -1,4 +1,5 @@
 from fastapi import APIRouter, UploadFile, File, Form, BackgroundTasks, HTTPException, Depends
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse, StreamingResponse
 from typing import List, Optional
 import uuid
@@ -7,7 +8,7 @@ import logging
 from src.services.api_gateway.app.schemas.video_schemas import VideoListResponse, VideoStatus
 from src.services.video_ingestion.app.contracts.schemas import VideoUploadResponse, BatchUploadResponse
 from src.services.video_processing.app.contracts.schemas import ProcessingStage, ProcessingStageInfo, VideoProcessingStatus
-from src.shared.contracts.video_metadata import VideoMetadata
+from src.shared.contracts.video_metadata import VideoMetadata, VideoPolicy
 from src.shared.logging.logger import get_logger
 from src.services.video_ingestion.app.handlers.video_service import VideoService
 from src.services.api_gateway.app.dependencies.services import get_video_service
@@ -22,6 +23,7 @@ async def upload_video(
     prcess_immediately: bool = Form(False),
     file: UploadFile = File(...),
     enable_vision_analysis: bool = Form(True),
+    policy: VideoPolicy = Form(VideoPolicy.PRIVATE),
     video_service: VideoService = Depends(get_video_service)
 ):
     """
@@ -43,7 +45,7 @@ async def upload_video(
         logger.log(logging.DEBUG, f"Uploading video: {file.filename}")
 
         # Upload and get the meta data of the video
-        upload = await video_service.upload_video(file=file)
+        upload = await video_service.upload_video(file=file, policy=policy)
         metadata, similar = upload.metadata, upload.similar
 
         logger.log(
@@ -266,7 +268,11 @@ async def get_video_summary(
         summary = await video_service.get_video_summary(video_id)
 
         if not summary:
-            raise HTTPException(status_code=404, detail="Summary not found")
+            metadata = await video_service.get_video_metadata(video_id)
+            private = metadata and metadata.policy == VideoPolicy.PRIVATE
+            raise HTTPException(status_code=404, detail=(
+                "This video is private, so it has no summary. Change its privacy setting to get one."
+                if private else "Summary not found"))
 
         return {
             "video_id": video_id,
@@ -278,6 +284,24 @@ async def get_video_summary(
     except Exception as e:
         logger.error(f"Error getting summary for video {video_id}: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
+
+
+class PolicyUpdate(BaseModel):
+    policy: VideoPolicy
+
+
+@router.put("/{video_id}/policy")
+async def set_video_policy(
+    video_id: str,
+    update: PolicyUpdate,
+    video_service: VideoService = Depends(get_video_service)
+):
+    """
+    Choose what may be sent outside for a video
+    """
+    if not video_service.set_policy(video_id, update.policy):
+        raise HTTPException(status_code=404, detail="Video not found")
+    return {"video_id": video_id, "policy": update.policy}
 
 
 @router.delete("/{video_id}")

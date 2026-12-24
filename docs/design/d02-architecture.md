@@ -2,7 +2,7 @@
 
 Purpose: define the paths, the catalogue, the outbound gate and the privacy policy that every feature builds on.
 
-Status: video records, saved jobs and chunks built (`data/catalogue.db`); everything else is design
+Status: video records, saved jobs, chunks, the privacy policy and the outbound gate for Gemini built; the rest is design
 
 ## Architecture
 
@@ -56,6 +56,12 @@ Each video has a policy, chosen at upload and checked by the gate. The default i
 ### Outbound gate
 
 No other module may call Gemini, web search or item search. The gate checks the policy and daily cap, returns a cached result when it has one, and logs what kind of data was sent without its content. It also hides the model behind one interface, so models can be swapped and tests use a stand-in.
+
+Built so far (`llm_service/app/gate.py`): the check is attached to the model itself, so every call is checked and counted,
+including the several that one question can make. A call made without a policy check is refused. The limit is
+`GEMINI_DAILY_LIMIT` (50), counted per local day. Summaries are cached by transcript; answers are not, because the chat
+history makes each request different. Retries inside the Google client are not counted. Full sends the same as Text only
+until frame analysis is built. Web and item search do not exist yet.
 
 ### Catalogue
 
