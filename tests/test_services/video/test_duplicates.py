@@ -131,3 +131,18 @@ def test_speech_cuts_do_not_decide_it() -> None:
     """A re-encode can move a speech cut; the sound windows are at fixed times."""
     moved = [chunk(Track.SPEECH, 0, 0, 31, "a" * 32)]
     assert looks_like_copy(ORIGINAL + moved, ORIGINAL + [chunk(Track.SPEECH, 0, 0, 44, "b" * 32)])
+
+
+def test_a_video_whose_file_is_gone_does_not_count(tmp_path: Path) -> None:
+    async def run() -> tuple:
+        service = server(tmp_path, {b"original": ORIGINAL, b"copy": REENCODED})
+        first = await service.upload_video(upload("t.mp4", b"original"))
+        Path(first.metadata.storage_path).unlink()
+        again = await service.upload_video(upload("t.mp4", b"original"))
+        Path(again.metadata.storage_path).unlink()
+        copy = await service.upload_video(upload("c.mp4", b"copy"))
+        return again, copy
+
+    again, copy = asyncio.run(run())
+    assert not again.duplicate
+    assert copy.similar is None

@@ -1,4 +1,5 @@
 import asyncio
+import os
 from dataclasses import dataclass
 import uuid
 from datetime import datetime
@@ -329,7 +330,9 @@ class VideoService:
             async with self._uploading:
                 video_path = await self.repository.save_video(file, video_id)
                 content_hash = await self.repository.hash_video(video_path)
-                existing = self.repository.catalogue.find_by_hash(content_hash)
+                # A record whose file is gone cannot stand in for the new upload
+                existing = next((v for v in self.repository.catalogue.find_by_hash(content_hash)
+                                 if os.path.isfile(v.storage_path)), None)
                 if existing:
                     await self.repository.delete_video_data(video_id)  # only the file just saved
                     return Upload(existing, duplicate=True)
@@ -350,7 +353,7 @@ class VideoService:
         catalogue = self.repository.catalogue
         chunks = catalogue.get_chunks(video_id)
         for other in reversed(catalogue.list_metadata()):
-            if other.id != video_id and looks_like_copy(chunks, catalogue.get_chunks(other.id)):
+            if other.id != video_id and os.path.isfile(other.storage_path) and looks_like_copy(chunks, catalogue.get_chunks(other.id)):
                 return other
         return None
 

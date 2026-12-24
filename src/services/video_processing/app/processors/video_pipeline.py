@@ -22,6 +22,9 @@ from src.shared.logging.logger import get_logger
 
 logger = get_logger(__name__)
 
+NOTHING_SAID = "This video has no speech, so there is nothing to summarise yet."
+
+
 class VideoPipeline:
     def __init__(self, llm_service: LLMService) -> None:
         self.llm_service = llm_service
@@ -95,6 +98,10 @@ class VideoPipeline:
                 if callback:
                     await callback(ProcessingStage.AUDIO_EXTRACTION, 0.1, "Extracting audio...")
                 audio_path = await self.extract_audio(video_path)
+                if audio_path is None:
+                    transcript = {"text": "", "segments": []}
+                    if on_transcript:
+                        await on_transcript(transcript)
 
             # --- STAGE: START CONCURRENT TASKS ---
             if callback:
@@ -130,6 +137,12 @@ class VideoPipeline:
                     await callback(ProcessingStage.SUMMARIZATION, 0.8, "Generating AI summary...")
                     logger.debug(f"Updating status for {video_id}: {ProcessingStage.SUMMARIZATION} | Data: 0.8")
 
+                described = any(frame.get("description") for frame in frames_data or [])
+                if summary is None and not transcript.get("text", "").strip() and not described:
+                    # Nothing to summarise, and a model asked anyway would make something up
+                    summary = NOTHING_SAID
+                    if on_summary:
+                        await on_summary(summary)
                 if summary is None:
                     try:
                         summary = await self.generate_summary(video_id, transcript, frames_data)
@@ -168,8 +181,22 @@ class VideoPipeline:
                 except Exception as e:
                     logger.error(f"Failed to delete temp audio: {e}")
 
-    async def extract_audio(self, video_path: str, moviepy=False) -> str:
-        """Extract audio from video with strict process cleanup"""
+    async def extract_audio(self, video_path: str, moviepy=False) -> Optional[str]:
+        """Extract audio from video with strict process cleanup. Returns None if there is no sound."""
+        if not os.path.isfile(video_path):
+            raise FileNotFoundError("The video file is missing. Delete this video and upload it again.")
+
+        probe = await asyncio.create_subprocess_exec(
+            "ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", video_path,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL
+        )
+        streams, _ = await probe.communicate()
+        if probe.returncode != 0:
+            raise RuntimeError("Could not read the video file. It may be damaged or not a video.")
+        if b"audio" not in streams:
+            return None
+
         with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tmp_audio:
             audio_path = tmp_audio.name
 
@@ -198,6 +225,9 @@ class VideoPipeline:
                     pass
             raise  # Re-raise to let the worker exit
 
+        if process.returncode != 0:
+            os.unlink(audio_path)
+            raise RuntimeError("Could not read the sound of the video file")
         return audio_path
 
     async def extract_thumbnail(self, video_path: str, thumbnail_path: str):

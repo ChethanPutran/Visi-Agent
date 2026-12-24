@@ -93,13 +93,13 @@ class Catalogue:
             row = db.execute("SELECT metadata FROM videos WHERE id = ?", (video_id,)).fetchone()
         return VideoMetadata.model_validate_json(row[0]) if row else None
 
-    def find_by_hash(self, content_hash: str) -> Optional[VideoMetadata]:
-        """The earliest video with exactly this file content."""
+    def find_by_hash(self, content_hash: str) -> List[VideoMetadata]:
+        """Videos with exactly this file content, earliest first."""
         with closing(self._connect()) as db:
-            row = db.execute(
+            rows = db.execute(
                 "SELECT metadata FROM videos WHERE json_extract(metadata, '$.content_hash') = ? "
-                "ORDER BY uploaded_at, id LIMIT 1", (content_hash,)).fetchone()
-        return VideoMetadata.model_validate_json(row[0]) if row else None
+                "ORDER BY uploaded_at, id", (content_hash,)).fetchall()
+        return [VideoMetadata.model_validate_json(row[0]) for row in rows]
 
     def list_metadata(self) -> List[VideoMetadata]:
         """All videos, newest upload first."""
