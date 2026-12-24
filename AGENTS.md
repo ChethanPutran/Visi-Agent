@@ -19,7 +19,7 @@ speech only.
 |---|---|
 | Start the API (127.0.0.1:8000) | `.venv/bin/python main.py` |
 | Start the page (127.0.0.1:5000) | `.venv/bin/python frontend/app.py` |
-| Run the working tests | `.venv/bin/python -B -m pytest tests/test_repo tests/test_frontend tests/test_services/api tests/test_services/video/test_delete_video.py tests/test_services/video/test_video_records.py tests/test_services/video/test_saved_jobs.py tests/test_services/queue` |
+| Run the working tests | `.venv/bin/python -B -m pytest tests/test_repo tests/test_frontend tests/test_services/api tests/test_services/video/test_delete_video.py tests/test_services/video/test_video_records.py tests/test_services/video/test_saved_jobs.py tests/test_services/queue tests/test_services/video/test_chunk_records.py tests/tests_processing/test_chunker.py` |
 | Check a commit message | `python3 scripts/check_commit_msg.py --title "fix(api): ..."` |
 
 Needs Python 3.11, `ffmpeg` and an env file (`.env.development`). Older tests do not work (ISS-0019); do not run the
@@ -31,7 +31,7 @@ whole `tests/` folder. Do not run `scripts/clean_env.sh`: it kills unrelated pro
 main.py, src/main.py              starts the API
 src/services/api_gateway/         FastAPI app, routes, dependencies
 src/services/video_ingestion/     upload, queue, status, deletion
-src/services/video_processing/    ffmpeg audio, Whisper, frames, summary
+src/services/video_processing/    ffmpeg audio, Whisper, frames, summary, chunks
 src/services/llm_service/         agent, prompts, search tool, the only Gemini calls
 src/services/query_services/      ask and chat history; other queries are stubs
 src/shared/                       settings, logging, storage (base interfaces, providers, factories, repository)

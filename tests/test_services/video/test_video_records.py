@@ -39,7 +39,7 @@ def video(video_id: str = VIDEO_A, day: int = 1, **changes: object) -> VideoMeta
     return VideoMetadata(**{
         "id": video_id, "filename": "talk.mp4", "original_filename": "talk.mp4", "file_size": 5,
         "content_type": "video/mp4", "format": "mp4", "upload_time": datetime(2026, 1, day),
-        "storage_path": f"data/videos/{video_id}.mp4", **changes})
+        "storage_path": f"no-such-folder/{video_id}.mp4", **changes})
 
 
 def progress(status: VideoStatus, stage: ProcessingStage, video_id: str = VIDEO_A) -> VideoProcessingStatus:
