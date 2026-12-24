@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import dataclass
 import uuid
 from datetime import datetime
 from typing import Callable, Dict, List, Optional, Any, Tuple
@@ -12,10 +13,19 @@ from src.services.api_gateway.app.schemas.video_schemas import VideoStatus
 from src.services.video_processing.app.contracts.schemas import VideoProcessingStatus, ProcessingStage, ProcessingStageInfo
 from src.shared.logging.logger import get_logger
 from src.services.video_processing.app.processors.video_pipeline import VideoPipeline
-from src.services.video_processing.app.processors.chunker import CHUNKER_VERSION, build_chunks
+from src.services.video_processing.app.processors.chunker import CHUNKER_VERSION, build_chunks, looks_like_copy
 from src.shared.contracts.chunks import Chunk
 
 logger = get_logger(__name__)
+
+@dataclass
+class Upload:
+    """What became of an uploaded file."""
+
+    metadata: VideoMetadata  # the new video, or the existing one if the file was already there
+    duplicate: bool = False
+    similar: Optional[VideoMetadata] = None  # a video this one looks like a re-encoded copy of
+
 
 class VideoService:
     def __init__(self, repository: VideoRepository, queue_provider: QueueService, mcp_service: LLMService,
@@ -26,6 +36,7 @@ class VideoService:
         self.pipeline = pipeline
         self.chunker = chunker
         self._backfill: Optional[asyncio.Task] = None
+        self._uploading = asyncio.Lock()  # so two copies of one file cannot both be found new
 
         # Limit GPU tasks to avoid OOM - can be tuned based on GPU capacity and model size
         self.semaphore = None  # Initialized in lifespan with num_workers
@@ -303,31 +314,53 @@ class VideoService:
             results.append(res)
         return results
 
-    async def upload_batch_videos(self, files: List[UploadFile]) -> List[VideoMetadata]:
-        """Upload and queue a batch of videos for processing"""
-        metadata_list = []
-        for file in files:
-            metadata = await self.upload_video(file)
-            metadata_list.append(metadata)
-        return metadata_list
+    async def upload_batch_videos(self, files: List[UploadFile]) -> List[Upload]:
+        """Upload a batch of videos"""
+        return [await self.upload_video(file) for file in files]
 
-    async def upload_video(self, file: UploadFile) -> VideoMetadata:
-        """Upload and queue a video for processing"""
+    async def upload_video(self, file: UploadFile) -> Upload:
+        """Store a video, unless this exact file is already in the library.
+
+        A re-encoded copy is stored, and reported so that the user can decide which to keep.
+        """
         video_id = str(uuid.uuid4())
 
         try:
-            # Save video file
-            video_path = await self.repository.save_video(file, video_id)
-            metadata = await self.pipeline.get_metadata(video_path, video_id, file)
+            async with self._uploading:
+                video_path = await self.repository.save_video(file, video_id)
+                content_hash = await self.repository.hash_video(video_path)
+                existing = self.repository.catalogue.find_by_hash(content_hash)
+                if existing:
+                    await self.repository.delete_video_data(video_id)  # only the file just saved
+                    return Upload(existing, duplicate=True)
 
-            # Store metadata
-            await self.repository.save_video_metadata(metadata)
+                metadata = await self.pipeline.get_metadata(video_path, video_id, file)
+                metadata.content_hash = content_hash
+                await self.repository.save_video_metadata(metadata)
 
-            return metadata
+            await self.ensure_chunks(video_id)
+            return Upload(metadata, similar=self._find_copy(video_id))
 
         except Exception as e:
             logger.error(f"Error uploading video: {str(e)}")
             raise
+
+    def _find_copy(self, video_id: str) -> Optional[VideoMetadata]:
+        """The earliest other video that this one looks like a copy of."""
+        catalogue = self.repository.catalogue
+        chunks = catalogue.get_chunks(video_id)
+        for other in reversed(catalogue.list_metadata()):
+            if other.id != video_id and looks_like_copy(chunks, catalogue.get_chunks(other.id)):
+                return other
+        return None
+
+    async def queue_upload(self, upload: Upload, enable_vision_analysis: bool) -> None:
+        """Queue an uploaded video, unless it is one already processed: that would use Gemini again."""
+        if upload.duplicate:
+            status = await self.get_video_status(upload.metadata.id)
+            if status and status.status == VideoStatus.PROCESSED:
+                return
+        await self.add_video_to_queue(upload.metadata.id, enable_vision_analysis=enable_vision_analysis)
 
     async def get_video_metadata(self, video_id: str) -> Optional[VideoMetadata]:
         """Get video metadata"""

@@ -1,4 +1,6 @@
 
+import asyncio
+import hashlib
 import json
 import uuid
 from typing import List, Optional, BinaryIO, Dict, Any
@@ -38,6 +40,7 @@ class VideoRepository:
         Assumes one server process: any job still marked as running was interrupted.
         """
         await self._import_old_records()
+        await self._hash_older_videos()
         requeued, abandoned = self.catalogue.recover_jobs(MAX_JOB_ATTEMPTS)
         for video_id in requeued:
             logger.info(f"Processing of video {video_id} was interrupted; queued again")
@@ -142,6 +145,22 @@ class VideoRepository:
         self.catalogue.set_status(video_id, None)
 
     # Video-specific operations
+
+    async def hash_video(self, video_path: str) -> str:
+        """SHA-256 of a stored video file."""
+        def digest() -> str:
+            with open(video_path, "rb") as file:
+                return hashlib.file_digest(file, "sha256").hexdigest()
+
+        return await asyncio.to_thread(digest)
+
+    async def _hash_older_videos(self) -> None:
+        """Record hashes for videos uploaded before duplicates were detected."""
+        for metadata in self.catalogue.list_metadata():
+            if metadata.content_hash or not path.isfile(metadata.storage_path):
+                continue
+            metadata.content_hash = await self.hash_video(metadata.storage_path)
+            self.catalogue.save_metadata(metadata)
 
     async def save_video(self, file: UploadFile, video_id: str) -> str:
         """Save video file with standardized naming"""

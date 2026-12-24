@@ -51,6 +51,34 @@ def distance(first: str, second: str) -> float:
     return bin(int(first, 16) ^ int(second, 16)).count("1") / (len(first) * 4)
 
 
+# Chosen from re-encoded test videos: matching chunks differed by at most 0.15, unrelated ones by at least 0.36
+SAME_CHUNK_DISTANCE = 0.25
+SAME_CHUNK_SECONDS = 1.0
+# Share of a track's time that must match, both ways round. One track must reach COPY_SHARE and any other
+# OTHER_SHARE: a re-encode can move a cut, which unmatches both chunks beside it
+COPY_SHARE = 0.9
+OTHER_SHARE = 0.5
+
+
+def looks_like_copy(first: List[Chunk], second: List[Chunk]) -> bool:
+    """True if two videos have the same speech and picture at the same times, give or take re-encoding."""
+    tracks = {c.track for c in first}
+    if not tracks or tracks != {c.track for c in second}:
+        return False
+    shares = []
+    for track in tracks:
+        one, other = [c for c in first if c.track == track], [c for c in second if c.track == track]
+        shares.append(min(_share_found(one, other), _share_found(other, one)))
+    return max(shares) >= COPY_SHARE and min(shares) >= OTHER_SHARE
+
+
+def _share_found(chunks: List[Chunk], others: List[Chunk]) -> float:
+    found = sum(c.end - c.start for c in chunks if any(
+        abs(c.start - o.start) <= SAME_CHUNK_SECONDS and abs(c.end - o.end) <= SAME_CHUNK_SECONDS
+        and distance(c.fingerprint, o.fingerprint) <= SAME_CHUNK_DISTANCE for o in others))
+    return found / sum(c.end - c.start for c in chunks)
+
+
 def _run(*command: str) -> bytes:
     done = subprocess.run(command, capture_output=True)
     if done.returncode != 0:

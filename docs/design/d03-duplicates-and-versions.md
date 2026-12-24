@@ -2,19 +2,21 @@
 
 Purpose: decide how repeated and edited videos are recognised, reprocessed and compared (R5, R6, R7).
 
-Status: design, nothing built yet
+Status: duplicate detection built; partial re-indexing and versions are design
 
 ## Duplicates, edited videos and versions
 
 ### Duplicate uploads (R5)
 
-Every upload currently gets a new random `video_id`, so the same file is stored and processed again.
+Built: identical files are recognised by their hash, and re-encoded copies by their chunks.
 
 1. Compute a SHA-256 hash of the file at upload and save it in the metadata.
 2. On a match, discard the new file, return the existing video and show “Already uploaded”.
 3. Backfill hashes for videos uploaded earlier.
 
-This catches identical files, including renamed ones, but not re-encoded or trimmed copies.
+This catches identical files, including renamed ones. A re-encoded copy is caught by comparing chunks: one track must
+match for 90% of its time and any other for half, because a re-encode can move a cut. The copy is stored and the page asks
+whether to use the earlier video instead. Trimmed versions are not reported as copies.
 
 ### Partial re-indexing (R6)
 

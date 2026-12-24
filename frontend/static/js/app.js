@@ -365,7 +365,18 @@ async function uploadVideo() {
     try {
         const res = await fetch(`${API_BASE}/videos/upload`, { method: "POST", body: formData });
         const data = await res.json();
-        selectVideo(data.video_id);
+        if (!res.ok) return alert(`Upload failed: ${data.detail}`);
+
+        let id = data.video_id;
+        if (data.duplicate) {
+            alert(data.message);
+        } else if (data.similar_video_id && confirm(
+            `This looks like a copy of "${data.similar_filename}".\n\n` +
+            "OK: use that video and remove this upload.\nCancel: keep both.")) {
+            await fetch(`${API_BASE}/videos/${id}`, { method: "DELETE" });
+            id = data.similar_video_id;
+        }
+        selectVideo(id);
         listVideos();
     } catch (e) { alert("Upload failed"); }
 }
