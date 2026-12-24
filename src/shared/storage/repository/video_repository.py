@@ -20,6 +20,9 @@ from src.shared.logging.logger import get_logger
 
 logger = get_logger(__name__)
 
+# The first run and two retries. A video that keeps stopping the server must not be retried for ever
+MAX_JOB_ATTEMPTS = 3
+
 
 class VideoRepository:
     def __init__(self, storage: StorageProvider, vector_store: VectorStoreProvider, cache: CacheProvider,
@@ -30,14 +33,30 @@ class VideoRepository:
         self.catalogue = catalogue
 
     async def prepare(self) -> None:
-        """Bring the catalogue up to date. Call once at startup, before any processing begins."""
+        """Bring the catalogue up to date. Call once at startup, before any processing begins.
+
+        Assumes one server process: any job still marked as running was interrupted.
+        """
         await self._import_old_records()
-        # The queue lives in memory, so work that was unfinished did not survive the restart
+        requeued, abandoned = self.catalogue.recover_jobs(MAX_JOB_ATTEMPTS)
+        for video_id in requeued:
+            logger.info(f"Processing of video {video_id} was interrupted; queued again")
+
+        queued = set(self.catalogue.queued_jobs())
         for status in self.catalogue.list_unfinished():
-            status.status = VideoStatus.FAILED
-            status.current_stage = ProcessingStage.FAILED
-            status.message = "Processing was interrupted"
-            status.error = "The server stopped before processing finished"
+            if status.video_id in queued:
+                status.status = VideoStatus.UPLOADED
+                status.current_stage = ProcessingStage.QUEUED
+                status.progress = 0.0
+                status.message = "Queued again after a restart"
+                status.error = None
+            else:
+                status.status = VideoStatus.FAILED
+                status.current_stage = ProcessingStage.FAILED
+                status.message = "Processing was interrupted"
+                status.error = (
+                    f"Processing was interrupted {MAX_JOB_ATTEMPTS} times. Retry it to try again."
+                    if status.video_id in abandoned else "The server stopped before processing finished")
             self.catalogue.set_status(status.video_id, status)
 
     async def _import_old_records(self) -> None:

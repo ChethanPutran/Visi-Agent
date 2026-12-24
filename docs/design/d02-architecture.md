@@ -2,7 +2,7 @@
 
 Purpose: define the paths, the catalogue, the outbound gate and the privacy policy that every feature builds on.
 
-Status: video records built (`data/catalogue.db`); everything else is design
+Status: video records and saved jobs built (`data/catalogue.db`); everything else is design
 
 ## Architecture
 
@@ -60,7 +60,8 @@ No other module may call Gemini, web search or item search. The gate checks the 
 ### Catalogue
 
 Built so far: one record per video with its details and processing status, imported at startup from the older JSON
-files, which are left in place. Versions, chunks, observations and jobs are not built.
+files, which are left in place. Jobs are saved too: one interrupted by a restart is retried twice, reusing the saved
+transcript and summary. This assumes a single server process. Versions, chunks and observations are not built.
 
 SQLite holds the records, files hold media, and FAISS holds the search indexes. Speech and picture have separate chunks, because speech breaks at pauses and pictures at scene changes. Everything found in a video is an observation:
 

@@ -12,7 +12,7 @@ A Flask page (port 5000) calls a FastAPI service (port 8000), which processes vi
 | --- | --- | --- |
 | Frontend | Upload, library, status and events, chat, transcript, summary | Flask, JavaScript |
 | API gateway | Routes for videos, queries and health | FastAPI |
-| Ingestion | Saves uploads and runs one in-memory queue worker | asyncio |
+| Ingestion | Saves uploads and jobs, and runs one worker; interrupted jobs are retried | asyncio, SQLite |
 | Processing | Extracts audio, transcribes, samples frames, summarises | ffmpeg, Whisper, OpenCV |
 | Question answering | Retrieves 5 transcript segments and asks the model | LangChain, FAISS, Gemini |
 | Storage | Video details and status; videos, transcripts, summaries, indexes and chat | SQLite (`data/catalogue.db`) for details and status, local files for the rest, keyed by `video_id` |

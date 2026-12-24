@@ -1,16 +1,17 @@
-"""The catalogue: a SQLite database with one record per video.
+"""The catalogue: a SQLite database with one record per video, and the processing jobs still to be done.
 
 Details and processing status are stored as JSON in separate columns, so saving one never overwrites the other.
 """
 import sqlite3
 from contextlib import closing
+from datetime import datetime
 from pathlib import Path
-from typing import List, Optional
+from typing import List, NamedTuple, Optional, Tuple
 
 from src.services.video_processing.app.contracts.schemas import VideoProcessingStatus
 from src.shared.contracts.video_metadata import VideoMetadata
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 LOCK_TIMEOUT_SECONDS = 10
 
 SCHEMA = """
@@ -20,7 +21,21 @@ CREATE TABLE IF NOT EXISTS videos (
     metadata    TEXT NOT NULL,
     processing  TEXT
 ) STRICT;
+CREATE TABLE IF NOT EXISTS jobs (
+    video_id TEXT PRIMARY KEY,
+    vision   INTEGER NOT NULL,
+    state    TEXT NOT NULL CHECK (state IN ('queued', 'running')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    added_at TEXT NOT NULL
+) STRICT;
 """
+
+
+class Job(NamedTuple):
+    """A job a worker has taken. `attempts` counts this run."""
+
+    vision: bool
+    attempts: int
 
 
 class Catalogue:
@@ -31,7 +46,8 @@ class Catalogue:
             version = db.execute("PRAGMA user_version").fetchone()[0]
             if version > SCHEMA_VERSION:
                 raise RuntimeError(f"{database} was made by a newer version of the app. Update the app to use it.")
-            db.execute(SCHEMA)
+            # Every statement only adds what is missing, so this also upgrades an older database
+            db.executescript(SCHEMA)
             db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
     def _connect(self) -> sqlite3.Connection:
@@ -89,4 +105,49 @@ class Catalogue:
 
     def delete(self, video_id: str) -> None:
         with closing(self._connect()) as db, db:
+            db.execute("DELETE FROM jobs WHERE video_id = ?", (video_id,))
             db.execute("DELETE FROM videos WHERE id = ?", (video_id,))
+
+    def add_job(self, video_id: str, vision: bool) -> bool:
+        """Queue a video, starting its attempts again. Returns False if it is being processed now."""
+        with closing(self._connect()) as db, db:
+            added = db.execute(
+                "INSERT INTO jobs (video_id, vision, state, added_at) VALUES (?, ?, 'queued', ?) "
+                "ON CONFLICT (video_id) DO UPDATE SET vision = excluded.vision, attempts = 0 WHERE state = 'queued'",
+                (video_id, vision, datetime.now().isoformat()))
+            return added.rowcount == 1
+
+    def claim_job(self, video_id: str) -> Optional[Job]:
+        """Take a queued job. Returns None if there is none, so a repeated queue message does nothing."""
+        with closing(self._connect()) as db, db:
+            row = db.execute(
+                "UPDATE jobs SET state = 'running', attempts = attempts + 1 "
+                "WHERE video_id = ? AND state = 'queued' RETURNING vision, attempts", (video_id,)).fetchone()
+        return Job(bool(row[0]), row[1]) if row else None
+
+    def finish_job(self, video_id: str) -> None:
+        with closing(self._connect()) as db, db:
+            db.execute("DELETE FROM jobs WHERE video_id = ?", (video_id,))
+
+    def has_job(self, video_id: str) -> bool:
+        with closing(self._connect()) as db:
+            return db.execute("SELECT 1 FROM jobs WHERE video_id = ?", (video_id,)).fetchone() is not None
+
+    def queued_jobs(self) -> List[str]:
+        """Video IDs waiting to be processed, oldest first."""
+        with closing(self._connect()) as db:
+            rows = db.execute("SELECT video_id FROM jobs WHERE state = 'queued' ORDER BY added_at").fetchall()
+        return [row[0] for row in rows]
+
+    def recover_jobs(self, max_attempts: int) -> Tuple[List[str], List[str]]:
+        """Deal with jobs that were running when the server stopped.
+
+        Returns the video IDs queued again, and those given up after `max_attempts` runs.
+        """
+        with closing(self._connect()) as db, db:
+            abandoned = db.execute(
+                "DELETE FROM jobs WHERE state = 'running' AND attempts >= ? RETURNING video_id",
+                (max_attempts,)).fetchall()
+            requeued = db.execute(
+                "UPDATE jobs SET state = 'queued' WHERE state = 'running' RETURNING video_id").fetchall()
+        return [row[0] for row in requeued], [row[0] for row in abandoned]

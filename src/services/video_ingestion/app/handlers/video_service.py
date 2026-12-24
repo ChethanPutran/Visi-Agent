@@ -71,28 +71,10 @@ class VideoService:
                     continue
 
                 try:
-                    video_id = job['video_id']
-                    logger.info(f"Worker {worker_id} processing {video_id}")
-
-                    video_metadata = await self.get_video_metadata(job["video_id"])
-
-                    if not video_metadata:
-                        logger.error(
-                            f"Worker {worker_id} could not find metadata for video {job['video_id']}")
-                        raise ValueError(
-                            f"Metadata not found for video {job['video_id']}")
-
-                    async with self.semaphore:  # type: ignore
-                        entries = await self.process_video(
-                            job["video_id"],
-                            video_metadata.storage_path,
-                            enable_vision_analysis=job["enable_vision_analysis"]
-                        )
-
+                    await self._run_job(worker_id, job['video_id'])
                 except Exception as e:
                     logger.error(f"Worker {worker_id} error: {str(e)}")
-                    await asyncio.sleep(1) 
-                    continue
+                    await asyncio.sleep(1)
         # This is triggered by task.cancel() in the lifespan
         except asyncio.CancelledError:
             logger.info(
@@ -101,8 +83,35 @@ class VideoService:
             # Perform any per-worker cleanup here
             logger.info(f"Worker {worker_id} has exited.")
 
+    async def _run_job(self, worker_id: int, video_id: str) -> None:
+        """Process one queued video and close its job.
+
+        A shutdown cancels this part way through. The job then stays "running", and is
+        queued again at the next start.
+        """
+        job = self.repository.catalogue.claim_job(video_id)
+        if job is None:
+            return  # already taken, or the video was deleted
+
+        logger.info(f"Worker {worker_id} processing {video_id} (attempt {job.attempts})")
+        try:
+            metadata = await self.get_video_metadata(video_id)
+            if not metadata:
+                raise ValueError(f"Metadata not found for video {video_id}")
+            async with self.semaphore:  # type: ignore
+                await self.process_video(video_id, metadata.storage_path, enable_vision_analysis=job.vision,
+                                         reuse_saved=job.attempts > 1)
+        except Exception:
+            # A failure is reported to the user, who can retry. Only interruptions are retried here
+            self.repository.catalogue.finish_job(video_id)
+            raise
+        self.repository.catalogue.finish_job(video_id)
+
     async def start(self, num_workers: int = 1):
-        """Start multiple worker loops"""
+        """Queue the saved jobs, then start multiple worker loops"""
+        for video_id in self.repository.catalogue.queued_jobs():
+            await self.video_queue.push({"video_id": video_id})
+
         # Create the semaphore here, inside the active event loop
         if self.semaphore is None:
             self.semaphore = asyncio.Semaphore(2)
@@ -136,11 +145,9 @@ class VideoService:
             self.workers = []
 
     async def add_video_to_queue(self, video_id: str, enable_vision_analysis: bool = True):
-        """Add video to processing queue"""
-        # self.video_queue.put_nowait({
-        #     "video_id": video_id,
-        #     "enable_vision_analysis": enable_vision_analysis
-        # })
+        """Add video to processing queue. Does nothing if it is being processed now."""
+        if not self.repository.catalogue.add_job(video_id, enable_vision_analysis):
+            return
         status = VideoProcessingStatus(
             video_id=video_id,
             status=VideoStatus.UPLOADED,
@@ -152,16 +159,15 @@ class VideoService:
         )
         self._record_event(status)
         await self.set_video_status(video_id, status)
-        await self.video_queue.push({
-            "video_id": video_id,
-            "enable_vision_analysis": enable_vision_analysis
-        })
+        # The queue only wakes a worker; the job itself is in the catalogue
+        await self.video_queue.push({"video_id": video_id})
         logger.debug(f"Added to Queue :: {video_id}")
 
     async def process_video(self, video_id: str, video_path: str,
                             enable_vision_analysis: bool = True,
                             auto_load_mcp: bool = False,
-                            save_results: bool = True
+                            save_results: bool = True,
+                            reuse_saved: bool = False
                             ) -> Dict[str, Any]:
         """Process a video through the pipeline"""
 
@@ -184,6 +190,18 @@ class VideoService:
             )
             await asyncio.sleep(0.5)
 
+        # A retry continues from what the interrupted run saved, so Gemini is not asked twice
+        saved_transcript = await self.repository.get_transcript(video_id) if reuse_saved else None
+        saved_summary = await self.repository.get_summary(video_id) if reuse_saved else None
+
+        async def save_transcript(transcript: Dict[str, Any]) -> None:
+            await self._require_video(video_id)
+            await self.repository.save_transcript(video_id, transcript)
+
+        async def save_summary(summary: str) -> None:
+            await self._require_video(video_id)
+            await self.repository.save_summary(video_id, summary)
+
         try:
             # 1. Trigger the INITIATING stage
             await self._update_status(video_id, status_obj, VideoStatus.PROCESSING,
@@ -196,7 +214,11 @@ class VideoService:
                 video_path=video_path,
                 video_id=video_id,
                 enable_vision_analysis=enable_vision_analysis,
-                callback=progress_callback
+                callback=progress_callback,
+                transcript=saved_transcript,
+                summary=saved_summary,
+                on_transcript=save_transcript,
+                on_summary=save_summary
             )
 
             # 3. Save Results
@@ -230,6 +252,11 @@ class VideoService:
                 data={"error": str(e), "current_stage": "failed"}
             )
             raise e
+
+    async def _require_video(self, video_id: str) -> None:
+        """Stop a deleted video from getting new files."""
+        if not await self.repository.get_video_metadata(video_id):
+            raise LookupError(f"Video {video_id} does not exist; it may have been deleted")
 
     async def process_video_batch(self, video_ids: List[str], video_paths: List[str],
                                   enable_vision_analysis: bool = True) -> List[Dict[str, Any]]:

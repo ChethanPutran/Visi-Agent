@@ -17,7 +17,7 @@ Deletion is fixed: it accepts only a complete video ID and matches it exactly, w
 | Answer quality | No measurement | Fixed videos with known answers |
 | Evidence | Sources and confidence always empty | Return clickable timestamps |
 | Cost | No limit on model calls | Daily cap and cached answers, enforced by the outbound gate |
-| Reliability | Queued jobs lost on restart | Persistent queue |
+| Reliability | Fixed; queued jobs were lost on restart | Done: jobs are saved in the catalogue |
 | Testing | Existing tests do not run | Rewrite with a stand-in model |
 | Deployment | Dockerfile and dependency list incomplete | Declare all dependencies |
 | Long videos | Behaviour untested | Test an hour-long file; summarise in parts |
