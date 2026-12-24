@@ -22,7 +22,8 @@ The dependency list is incomplete, so a clean install does not run yet (ISS-0020
 1. Pick an item from [`TODO.md`](TODO.md) or [`docs/design/ISSUES.md`](docs/design/ISSUES.md), or add one.
 2. Branch from `main`: `git checkout -b fix/<short-name>`.
 3. Write a test that fails, then make the change. Tests must not call Gemini or touch `data/`.
-4. Run `.venv/bin/python -B -m pytest tests/test_services/video/test_delete_video.py tests/test_repo` and your new tests.
+4. Run the working tests (the command is in section 2 of [`AGENTS.md`](AGENTS.md)) and your new tests. The page tests need
+   Chrome or Chromium and are skipped without it.
 5. Update the issue row, the design document and `TODO.md`.
 6. Commit as described in [section 8 of `AGENTS.md`](AGENTS.md#8-git-and-commit-messages).
 7. Open a pull request, fill in the template, and use the commit format for its title.

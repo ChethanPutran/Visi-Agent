@@ -1,5 +1,6 @@
 import asyncio
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -24,9 +25,6 @@ from src.services.api_gateway.app.routes import (
     query_routes,
     health_routes,
 )
-
-# Define the absolute path to your data folder
-DATA_DIR = "/home/chethan/Desktop/Chethan/aiml_projects/advanced_projects/personal_ai/video_analytics/data"
 
 logger = get_logger(__name__)
 
@@ -89,10 +87,10 @@ def create_app() -> FastAPI:
     )
 
 
-    # Mount the 'data' directory to the '/static/data' path
-    # This allows <img src="/static/data/thumbnails/abc.jpg"> to work
-    # Mount it so http://localhost:8000/static/thumbnails/video_id.jpg works
-    app.mount("/static", StaticFiles(directory=DATA_DIR), name="static")
+    # Only thumbnails are public: the rest of the storage folder holds transcripts, chat and videos
+    thumbnails = Path(settings.STORAGE_PATH) / "thumbnails"
+    thumbnails.mkdir(parents=True, exist_ok=True)
+    app.mount("/static/thumbnails", StaticFiles(directory=thumbnails), name="thumbnails")
 
 
     app.add_middleware(

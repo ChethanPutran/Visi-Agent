@@ -241,7 +241,8 @@ function renderStatus(data) {
     // Handle Error visibility
     const errorDiv = card.querySelector('.status-error');
     if (data.error) {
-        errorDiv.innerHTML = `<i class="fas fa-exclamation-triangle"></i> ${data.error}`;
+        errorDiv.innerHTML = `<i class="fas fa-exclamation-triangle"></i> `;
+        errorDiv.append(data.error); // as text: it can contain a file name
         errorDiv.classList.remove('hidden');
     } else {
         errorDiv.classList.add('hidden');
@@ -337,14 +338,20 @@ function renderLibrary() {
             <div class="video-item-content">
                 <i class="fas fa-video"></i>
                 <div class="video-text">
-                    <span class="video-name">${v.filename || v.id.slice(0,8)}</span>
-                    <small class="status-tag ${statusClass}">${v.status}</small>
+                    <span class="video-name"></span>
+                    <small class="status-tag"></small>
                 </div>
             </div>
-            <button class="btn-delete" onclick="deleteVideo('${v.id}', event)" title="Delete Video">
+            <button class="btn-delete" title="Delete Video">
                 <i class="fas fa-trash"></i>
             </button>
         `;
+        // Uploaders choose the file name, so set it as text, never as HTML
+        div.querySelector(".video-name").textContent = v.filename || v.id.slice(0, 8);
+        const tag = div.querySelector(".status-tag");
+        tag.textContent = v.status;
+        tag.classList.add(statusClass);
+        div.querySelector(".btn-delete").onclick = event => deleteVideo(v.id, event);
         container.appendChild(div);
     });
 }
@@ -401,12 +408,16 @@ function appendMessage(text, isAi) {
 
     const wrapper = document.createElement("div");
     wrapper.className = `message-wrapper ${isAi ? 'ai' : 'user'}`;
-    // Clean the HTML after parsing it
-    const formattedText = isAi ? DOMPurify.sanitize(marked.parse(text)) : text;
     wrapper.innerHTML = `
     <div class="avatar">${isAi ? 'VA' : 'U'}</div>
-    <div class="message-content">${formattedText}</div>
+    <div class="message-content"></div>
     `;
+    const content = wrapper.querySelector(".message-content");
+    if (isAi) {
+        content.innerHTML = DOMPurify.sanitize(marked.parse(text));
+    } else {
+        content.textContent = text;
+    }
     container.appendChild(wrapper);
     container.scrollTop = container.scrollHeight;
     return wrapper;
