@@ -14,13 +14,13 @@ A Flask page (port 5000) calls a FastAPI service (port 8000), which processes vi
 | API gateway | Routes for videos, queries and health | FastAPI |
 | Ingestion | Saves uploads, jobs and chunks, and runs one worker; interrupted jobs are retried | asyncio, SQLite |
 | Processing | Extracts audio, transcribes, samples frames, summarises, splits into chunks | ffmpeg, Whisper, OpenCV |
-| Question answering | Retrieves 5 transcript segments and asks the model | LangChain, FAISS, Gemini |
+| Question answering | Finds up to 6 matching transcript segments and asks the model | LangChain, FAISS, Gemini |
 | Storage | Video details and status; videos, transcripts, summaries, indexes and chat | SQLite (`data/catalogue.db`) for details and status, local files for the rest, keyed by `video_id` |
 
 **Privacy.** Each video is Private, Text only or Full, and Private by default. Only the outbound gate lets a call reach
 Gemini, within a daily limit. A Private video gets matching transcript excerpts and no summary.
 
-**Question flow.** The API loads the video’s own FAISS index, building it from the transcript on first use. If the gate allows it, the API sends the 5 closest segments with the question and chat to Gemini. The excerpts are always attached, because the model was seen answering without searching and inventing content.
+**Question flow.** The API loads the video’s own FAISS index, building it from the transcript on first use. If the gate allows it, the API sends the closest transcript excerpts with the question and chat to Gemini. The index holds neighbouring segments in pairs, the three best pairs are taken and those that touch are joined, so at most six segments are sent. An index made by an older version is built again on first use. The excerpts are always attached, because the model was seen answering without searching and inventing content.
 
 **Working:** upload, recognising a video already uploaded, processing, transcript, summary, single-video questions, saved processing events and chat, library selection.
 
