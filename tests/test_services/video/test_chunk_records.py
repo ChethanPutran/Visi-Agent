@@ -126,3 +126,21 @@ def test_version_two_database_is_upgraded(tmp_path: Path) -> None:
     catalogue = Catalogue(tmp_path / "catalogue.db")
     catalogue.save_chunks(VIDEO_A, CHUNKS, CHUNKER_VERSION)
     assert catalogue.get_chunks(VIDEO_A) == CHUNKS
+
+
+def test_version_three_chunks_are_dropped_to_be_made_again(tmp_path: Path) -> None:
+    """Version 3 allowed only two tracks. Chunks can always be made again from the video."""
+    Catalogue(tmp_path / "catalogue.db").save_metadata(video())
+    db = sqlite3.connect(tmp_path / "catalogue.db")
+    db.executescript("""
+        DROP TABLE chunks;
+        CREATE TABLE chunks (video_id TEXT, track TEXT CHECK (track IN ('speech', 'picture')), position INTEGER,
+                             start REAL, "end" REAL, fingerprint TEXT) STRICT;
+        INSERT INTO chunk_sets VALUES ('x', 1);
+        PRAGMA user_version = 3;""")
+    db.close()
+
+    catalogue = Catalogue(tmp_path / "catalogue.db")
+    assert not catalogue.has_chunks("x", 1)
+    catalogue.save_chunks(VIDEO_A, [Chunk(track=Track.SOUND, position=0, start=0, end=5, fingerprint="ab")], 2)
+    assert catalogue.get_chunks(VIDEO_A)[0].track == Track.SOUND

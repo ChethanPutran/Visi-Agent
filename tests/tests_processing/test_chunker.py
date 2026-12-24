@@ -56,6 +56,10 @@ def join(clips: Path, names: str, output: str, *encoding: str) -> str:
     return str(clips / output)
 
 
+# Cut where the content changes, unlike the sound windows
+CONTENT_TRACKS = (Track.SPEECH, Track.PICTURE)
+
+
 def track(chunks: list[Chunk], kind: Track) -> list[Chunk]:
     return [c for c in chunks if c.track == kind]
 
@@ -95,7 +99,7 @@ def test_different_content_has_distant_fingerprints(original: list[Chunk]) -> No
 
 def test_inserted_footage_leaves_later_chunks_recognisable(clips: Path, original: list[Chunk]) -> None:
     edited = build_chunks(join(clips, "adbc", "inserted.mp4"))
-    for kind in Track:
+    for kind in CONTENT_TRACKS:
         before, after = track(original, kind), track(edited, kind)
         assert len(after) == len(before) + 1
         for old, new in zip(before[1:], after[2:]):
@@ -112,6 +116,12 @@ def test_long_stretch_without_pauses_or_cuts_is_still_split(tmp_path: Path) -> N
         lengths = [c.end - c.start for c in track(chunks, kind)]
         assert sum(lengths) == pytest.approx(70, abs=0.5)
         assert max(lengths) <= 30.1 and min(lengths) >= 1.9
+
+
+def test_sound_is_also_cut_at_fixed_times(original: list[Chunk]) -> None:
+    sound = track(original, Track.SOUND)
+    assert [c.start for c in sound] == [0, 5, 10, 15]
+    assert sound[-1].end == pytest.approx(21, abs=0.2)  # a short tail joins the last window
 
 
 def test_video_without_sound_has_only_picture_chunks(tmp_path: Path) -> None:

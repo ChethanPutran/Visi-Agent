@@ -1,4 +1,4 @@
-"""A chunk is a stretch of a video's speech or picture, with a fingerprint of its content."""
+"""A chunk is a stretch of a video's speech, sound or picture, with a fingerprint of its content."""
 from enum import Enum
 
 from pydantic import BaseModel, Field
@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 class Track(str, Enum):
     SPEECH = "speech"
     PICTURE = "picture"
+    SOUND = "sound"  # fixed windows, for comparing two videos whatever their pauses
 
 
 class Chunk(BaseModel):

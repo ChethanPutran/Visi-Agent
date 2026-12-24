@@ -6,6 +6,7 @@ import asyncio
 from io import BytesIO
 from pathlib import Path
 
+import pytest
 from fastapi import UploadFile
 
 from src.services.video_ingestion.app.handlers.video_service import VideoService
@@ -20,12 +21,20 @@ def chunk(track: Track, position: int, start: float, end: float, fingerprint: st
     return Chunk(track=track, position=position, start=start, end=end, fingerprint=fingerprint)
 
 
-SPEECH = [chunk(Track.SPEECH, 0, 0, 10, "f" * 32), chunk(Track.SPEECH, 1, 10, 20, "0" * 32)]
-PICTURE = [chunk(Track.PICTURE, 0, 0, 20, "a" * 48)]
-ORIGINAL = SPEECH + PICTURE
+SOUND = [chunk(Track.SOUND, i, i * 5, i * 5 + 5, f"{i:02x}" * 16) for i in range(20)]
+PICTURE = [chunk(Track.PICTURE, i, i * 5, i * 5 + 5, f"{i:02x}" * 24) for i in range(20)]
+ORIGINAL = SOUND + PICTURE
+
+
+def changed(chunks: list[Chunk], count: int) -> list[Chunk]:
+    """The same chunks with `count` of them replaced."""
+    return [c.model_copy(update={"fingerprint": "5a" * (len(c.fingerprint) // 2)}) if i < count else c
+            for i, c in enumerate(chunks)]
+
+
 # Slightly different bits and times, as after re-encoding
 REENCODED = [c.model_copy(update={"end": c.end + 0.2, "fingerprint": c.fingerprint[:-1] + "7"}) for c in ORIGINAL]
-OTHER = [c.model_copy(update={"fingerprint": "5" * len(c.fingerprint)}) for c in ORIGINAL]
+OTHER = changed(SOUND, 20) + changed(PICTURE, 20)
 
 
 class Uploads(Pipeline):
@@ -101,22 +110,24 @@ def test_a_reencoded_copy_is_kept_and_reported(tmp_path: Path) -> None:
     assert stored_videos(tmp_path) == 3
 
 
-def test_one_cut_in_a_different_place_is_still_a_copy() -> None:
-    """A real re-encode moved one speech cut to another pause, so two speech chunks no longer lined up."""
-    def speech(*cuts: float) -> list[Chunk]:
-        return [chunk(Track.SPEECH, i, a, b, f"{int(a):x}".zfill(2) * 16) for i, (a, b) in enumerate(zip(cuts, cuts[1:]))]
-
-    picture = [chunk(Track.PICTURE, 0, 0, 96, "a" * 48)]
-    assert looks_like_copy(speech(0, 26, 44, 68, 96) + picture, speech(0, 26, 31, 68, 96) + picture)
-
-
 def test_what_counts_as_a_copy() -> None:
     assert looks_like_copy(REENCODED, ORIGINAL)
+    assert looks_like_copy(changed(SOUND, 1) + PICTURE, ORIGINAL)  # one window in twenty
     assert not looks_like_copy(OTHER, ORIGINAL)
     assert not looks_like_copy([], [])
     assert not looks_like_copy(PICTURE, ORIGINAL)  # sound was removed
-    assert not looks_like_copy(SPEECH + OTHER[2:], ORIGINAL)  # same words, different pictures
-    assert not looks_like_copy(OTHER[:2] + PICTURE, ORIGINAL)  # same pictures, different sound
-    longer = ORIGINAL + [chunk(Track.SPEECH, 2, 20, 30, "3" * 32), chunk(Track.PICTURE, 1, 20, 30, "3" * 48)]
+    longer = ORIGINAL + [chunk(Track.SOUND, i, i * 5, i * 5 + 5, "3c" * 16) for i in range(20, 25)]
     assert not looks_like_copy(ORIGINAL, longer)  # a cut-down version is not a copy
     assert not looks_like_copy(longer, ORIGINAL)
+
+
+@pytest.mark.parametrize("edited", [SOUND + changed(PICTURE, 3), changed(SOUND, 3) + PICTURE])
+def test_a_15_percent_edit_of_either_track_is_not_a_copy(edited: list[Chunk]) -> None:
+    assert not looks_like_copy(edited, ORIGINAL)
+    assert not looks_like_copy(ORIGINAL, edited)
+
+
+def test_speech_cuts_do_not_decide_it() -> None:
+    """A re-encode can move a speech cut; the sound windows are at fixed times."""
+    moved = [chunk(Track.SPEECH, 0, 0, 31, "a" * 32)]
+    assert looks_like_copy(ORIGINAL + moved, ORIGINAL + [chunk(Track.SPEECH, 0, 0, 44, "b" * 32)])

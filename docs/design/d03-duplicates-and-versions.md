@@ -14,9 +14,10 @@ Built: identical files are recognised by their hash, and re-encoded copies by th
 2. On a match, discard the new file, return the existing video and show “Already uploaded”.
 3. Backfill hashes for videos uploaded earlier.
 
-This catches identical files, including renamed ones. A re-encoded copy is caught by comparing chunks: one track must
-match for 90% of its time and any other for half, because a re-encode can move a cut. The copy is stored and the page asks
-whether to use the earlier video instead. Trimmed versions are not reported as copies.
+This catches identical files, including renamed ones. A re-encoded copy is caught by comparing picture chunks and
+5-second sound windows: both must match for 90% of the time. Speech chunks are not used for this, because a re-encode can
+move a pause cut. The copy is stored and the page asks whether to use the earlier video instead. A change to less than
+about a tenth of a video can still be reported as a copy. `scripts/make_test_videos.py` makes variants to check this.
 
 ### Partial re-indexing (R6)
 

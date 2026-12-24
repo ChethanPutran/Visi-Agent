@@ -12,7 +12,7 @@ from src.services.video_processing.app.contracts.schemas import VideoProcessingS
 from src.shared.contracts.chunks import Chunk, Track
 from src.shared.contracts.video_metadata import VideoMetadata
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 LOCK_TIMEOUT_SECONDS = 10
 
 SCHEMA = """
@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS chunk_sets (
 ) STRICT;
 CREATE TABLE IF NOT EXISTS chunks (
     video_id    TEXT NOT NULL,
-    track       TEXT NOT NULL CHECK (track IN ('speech', 'picture')),
+    track       TEXT NOT NULL CHECK (track IN ('speech', 'picture', 'sound')),
     position    INTEGER NOT NULL,
     start       REAL NOT NULL,
     "end"       REAL NOT NULL,
@@ -61,6 +61,9 @@ class Catalogue:
             if version > SCHEMA_VERSION:
                 raise RuntimeError(f"{database} was made by a newer version of the app. Update the app to use it.")
             # Every statement only adds what is missing, so this also upgrades an older database
+            if 0 < version < 4:
+                # Chunks are made from the video, so drop them and let them be made again
+                db.executescript("DROP TABLE IF EXISTS chunks; DROP TABLE IF EXISTS chunk_sets;")
             db.executescript(SCHEMA)
             db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
@@ -151,7 +154,7 @@ class Catalogue:
                               (video_id, chunker)).fetchone() is not None
 
     def get_chunks(self, video_id: str) -> List[Chunk]:
-        """Speech chunks, then picture chunks, each in order."""
+        """Speech, sound, then picture chunks, each in order."""
         with closing(self._connect()) as db:
             rows = db.execute(
                 'SELECT track, position, start, "end", fingerprint FROM chunks WHERE video_id = ? '
