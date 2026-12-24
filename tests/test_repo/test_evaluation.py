@@ -1,0 +1,118 @@
+"""The evaluation sets are well formed and scripts/evaluate.py scores them correctly.
+
+Uses word-counting embeddings and a stand-in model: nothing is downloaded and Gemini is not called.
+"""
+import asyncio
+import importlib.util
+import json
+import re
+import zlib
+from pathlib import Path
+
+import pytest
+from langchain_core.embeddings import Embeddings
+from langchain_core.language_models import FakeListChatModel
+
+from src.services.llm_service.app.agent.core.video_agent import VideoAnalyticsAgent
+
+ROOT = Path(__file__).resolve().parents[2]
+SETS = sorted((ROOT / "evaluation").glob("*.json"))
+
+spec = importlib.util.spec_from_file_location("evaluate", ROOT / "scripts" / "evaluate.py")
+evaluate = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(evaluate)
+
+
+class Words(Embeddings):
+    """Texts sharing words are close."""
+
+    def embed_query(self, text: str) -> list:
+        vector = [0.0] * 512
+        for word in re.findall(r"\w+", text.lower()):
+            vector[zlib.crc32(word.encode()) % 512] += 1.0
+        length = sum(value * value for value in vector) ** 0.5 or 1.0
+        return [value / length for value in vector]
+
+    def embed_documents(self, texts: list) -> list:
+        return [self.embed_query(text) for text in texts]
+
+
+class Model(FakeListChatModel):
+    def bind_tools(self, tools: list, **_: object) -> "Model":
+        return self
+
+
+def small_set(folder: Path) -> Path:
+    lines = ["the roof is leaking", "apples are red", "bananas are yellow", "pears are green",
+             "plums are purple", "limes are sour", "figs are sweet"]
+    path = folder / "small.json"
+    path.write_text(json.dumps({
+        "segments": [{"start": i * 5, "end": i * 5 + 5, "text": text} for i, text in enumerate(lines)],
+        "questions": [
+            {"question": "is the roof leaking", "answer_at": [0, 5], "expect": ["yes"]},
+            # Shares words with every line but the one holding the answer
+            {"question": "are apples bananas pears plums limes figs", "answer_at": [0, 5], "expect": ["no"]},
+            {"question": "what does it cost", "answer_at": None, "expect": []},
+        ]}))
+    return path
+
+
+@pytest.mark.parametrize("path", SETS, ids=lambda path: path.stem)
+def test_sets_are_well_formed(path: Path) -> None:
+    made = json.loads(path.read_text())
+    segments, questions = made["segments"], made["questions"]
+    # With no more lines than are sent, search could not miss
+    assert len(segments) > 3 * evaluate.SENT_WITH_QUESTION
+    assert all(s["start"] < s["end"] and s["text"].strip() for s in segments)
+    assert any(q["answer_at"] is None for q in questions)
+    assert len({q["question"] for q in questions}) == len(questions)
+    for q in questions:
+        if q["answer_at"] is not None:
+            start, end = q["answer_at"]
+            assert 0 <= start < end <= segments[-1]["end"]
+            said = " ".join(s["text"] for s in segments if s["start"] < end and s["end"] > start)
+            assert q["expect"], q["question"]
+            assert said
+
+
+def test_there_are_sets() -> None:
+    assert len(SETS) >= 2
+
+
+def test_search_is_scored_without_a_model(tmp_path: Path) -> None:
+    result = asyncio.run(evaluate.evaluate(small_set(tmp_path), Words()))
+    assert (result["found"], result["first"], result["answerable"], result["unanswerable"]) == (1, 1, 2, 1)
+    assert result["missed"] == ["are apples bananas pears plums limes figs"]
+    assert result["answers"] == [] and result["calls"] == 0
+
+
+def test_answers_are_graded_and_calls_capped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    replies = ["Yes, it is leaking.", "It does not say.", "It doesn't tell us the price."]
+
+    def stand_in(agent: VideoAnalyticsAgent, model: object, callbacks: list | None = None) -> None:
+        agent.llm = Model(responses=replies, callbacks=callbacks)
+
+    monkeypatch.setattr(VideoAnalyticsAgent, "_init_llm", stand_in)
+    result = asyncio.run(evaluate.evaluate(small_set(tmp_path), Words(), calls=10))
+    assert [ok for _, _, ok in result["answers"]] == [True, False, True]
+    assert result["calls"] == 3
+
+    capped = asyncio.run(evaluate.evaluate(small_set(tmp_path), Words(), calls=2))
+    assert len(capped["answers"]) == 2 and capped["calls"] == 2
+
+
+@pytest.mark.parametrize("answer", [
+    "The video does not mention the price.", "The excerpts don't say.", "It doesn't tell us that.",
+    "There is no information about the cost.", "I cannot determine that from the excerpts."])
+def test_admitting_ignorance_is_recognised(answer: str) -> None:
+    assert evaluate.is_correct(answer, {"answer_at": None})
+
+
+def test_a_made_up_answer_is_not_an_admission() -> None:
+    assert not evaluate.is_correct("A bag costs two pounds.", {"answer_at": None})
+    assert not evaluate.is_correct("Twelve", {"answer_at": [0, 5], "expect": ["two"]})
+
+@pytest.mark.parametrize("answer, correct", [
+    ("On the 9th of April.", True), ("It doubled in size.", True), ("In 90 days.", False), ("Not yet.", False)])
+def test_expected_words_must_be_whole(answer: str, correct: bool) -> None:
+    assert evaluate.is_correct(answer, {"answer_at": [0, 5], "expect": ["9th", "double", "9", "no"]}) is correct
