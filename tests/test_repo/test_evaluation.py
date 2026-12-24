@@ -116,3 +116,41 @@ def test_a_made_up_answer_is_not_an_admission() -> None:
     ("On the 9th of April.", True), ("It doubled in size.", True), ("In 90 days.", False), ("Not yet.", False)])
 def test_expected_words_must_be_whole(answer: str, correct: bool) -> None:
     assert evaluate.is_correct(answer, {"answer_at": [0, 5], "expect": ["9th", "double", "9", "no"]}) is correct
+
+
+def test_numbers_written_either_way_are_the_same_words() -> None:
+    assert evaluate.words("Five hundred grams at twenty six degrees") == evaluate.words("500 grams at 26 degrees")
+    assert evaluate.words("two hundred and fifty, then eighteen thousand") == ["250", "then", "18000"]
+    assert evaluate.words("18,000 and one two") == ["18000", "and", "1", "2"]
+    # As Whisper writes them
+    assert evaluate.words("500g at 200, and 50") == evaluate.words("five hundred grams at two hundred and fifty")
+    assert evaluate.is_correct("Add 500g of flour.", {"answer_at": [0, 5], "expect": ["500"]})
+
+
+def test_word_errors_count_changed_added_and_missing_words() -> None:
+    said = ["the", "roof", "is", "leaking"]
+    assert evaluate.word_errors(said, said) == 0
+    assert evaluate.word_errors(said, ["the", "roof", "is", "leading"]) == 1
+    assert evaluate.word_errors(said, ["roof", "is", "leaking", "badly"]) == 2
+
+
+def test_speech_is_scored_against_what_was_said(tmp_path: Path) -> None:
+    """The stand-in voice gives each line 2 seconds; the stand-in Whisper mishears one word."""
+    path = small_set(tmp_path)
+    lines = [line["text"] for line in json.loads(path.read_text())["segments"]]
+    made = json.loads(path.read_text())
+    made["questions"][0]["expect"] = ["roof"]
+    made["questions"][1]["expect"] = ["leaking"]
+    path.write_text(json.dumps(made))
+
+    def say(segments: list, folder: Path) -> tuple:
+        return folder / "speech.wav", [(i * 2.0, i * 2.0 + 1.5) for i in range(len(segments))]
+
+    def transcribe(audio: str) -> dict:
+        return {"segments": [{"start": i * 2.0, "end": i * 2.0 + 1.5, "text": text.replace("leaking", "leading")}
+                             for i, text in enumerate(lines)]}
+
+    result = asyncio.run(evaluate.evaluate_speech(path, Words(), transcribe, say))
+    assert (result["wrong"], result["words"]) == (1, 22)
+    assert result["checked"] == 2 and result["lost"] == ["are apples bananas pears plums limes figs"]
+    assert (result["found"], result["answerable"]) == (1, 2)

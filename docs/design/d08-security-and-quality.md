@@ -14,7 +14,7 @@ Deletion is fixed: it accepts only a complete video ID and matches it exactly, w
 | Access | No login; the `REQUIRE_AUTH` setting has no effect (ISS-0007) | Build it before exposing beyond one machine |
 | Uploads | Only the declared content type is checked | Verify the file and limit its size |
 | Privacy | Fixed; runtime files were tracked in git | Done: `data/` and `logs/` are ignored. Older copies are test videos and stay in the history (ISS-0006) |
-| Answer quality | Search is measured: the answer is among the excerpts for 23 of 28 questions (ISS-0038). Written answers are not yet scored | Run `scripts/evaluate.py --gemini`; add questions about real videos |
+| Answer quality | Search is measured: the answer is among the excerpts for 23 of 28 questions (ISS-0038). On a computer voice, Whisper gets about 6% of words wrong. Written answers are not yet scored | Run `scripts/evaluate.py --gemini`; add questions about real videos |
 | Evidence | Sources and confidence always empty | Return clickable timestamps |
 | Cost | Fixed for Gemini: there was no limit on model calls | Done: daily cap and cached summaries, enforced by the outbound gate |
 | Reliability | Fixed; queued jobs were lost on restart | Done: jobs are saved in the catalogue |
