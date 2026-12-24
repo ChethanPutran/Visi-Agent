@@ -34,6 +34,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from src.services.llm_service.app.agent.core.video_agent import VideoAnalyticsAgent  # noqa: E402
+from src.services.llm_service.app.agent.tools.video_search import VideoSearchTool  # noqa: E402
 from src.services.llm_service.app.gate import OutboundGate  # noqa: E402
 from src.shared.config.settings import settings  # noqa: E402
 from src.shared.contracts.video_metadata import VideoMetadata, VideoPolicy  # noqa: E402
@@ -41,7 +42,6 @@ from src.shared.storage.providers.vector.faiss_provider import FaissVectorProvid
 from src.shared.storage.repository.catalogue import Catalogue  # noqa: E402
 from src.shared.storage.repository.video_repository import VideoRepository  # noqa: E402
 
-SENT_WITH_QUESTION = 5  # how many excerpts VideoSearchTool sends
 PAUSE_SECONDS = 0.4  # silence between spoken lines
 WORDS_PER_MINUTE = 150
 UNITS = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
@@ -63,8 +63,8 @@ async def index(questions_set: Dict[str, Any], folder: Path, embeddings: Any) ->
 def rank_of_answer(store: Any, question: Dict[str, Any]) -> Optional[int]:
     """Position (from 1) of the first excerpt that overlaps the answer, among those the model would be sent."""
     start, end = question["answer_at"]
-    for rank, found in enumerate(store.similarity_search(question["question"], k=SENT_WITH_QUESTION), 1):
-        if found.metadata["start"] < end and found.metadata["end"] > start:
+    for rank, found in enumerate(VideoSearchTool(store).excerpts(question["question"]), 1):
+        if found["start"] < end and found["end"] > start:
             return rank
     return None
 
@@ -82,7 +82,9 @@ def search_scores(store: Any, questions: List[Dict[str, Any]]) -> Dict[str, Any]
     started = time.perf_counter()
     ranks = {q["question"]: rank_of_answer(store, q) for q in questions if q["answer_at"] is not None}
     seconds = time.perf_counter() - started
-    return {"answerable": len(ranks), "found": sum(rank is not None for rank in ranks.values()),
+    sent = [sum(e["lines"] for e in VideoSearchTool(store).excerpts(q["question"]))
+            for q in questions if q["answer_at"] is not None]
+    return {"lines_sent": sum(sent) / max(len(sent), 1),"answerable": len(ranks), "found": sum(rank is not None for rank in ranks.values()),
             "first": sum(rank == 1 for rank in ranks.values()),
             "missed": [question for question, rank in ranks.items() if rank is None],
             "search_ms": 1000 * seconds / max(len(ranks), 1)}
@@ -237,7 +239,8 @@ async def evaluate(path: Path, embeddings: Any, calls: int = 0) -> Dict[str, Any
 
 def report(result: Dict[str, Any]) -> None:
     print(f"\n{result['name']}: {result['answerable']} answerable questions, {result['unanswerable']} not")
-    print(f"  answer among the {SENT_WITH_QUESTION} excerpts sent: {result['found']}/{result['answerable']}")
+    print(f"  answer among the excerpts sent: {result['found']}/{result['answerable']}")
+    print(f"  transcript lines sent a question: {result['lines_sent']:.1f}")
     print(f"  answer in the first excerpt:     {result['first']}/{result['answerable']}")
     for question in result["missed"]:
         print(f"  missed: {question}")

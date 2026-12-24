@@ -24,6 +24,7 @@ logger = get_logger(__name__)
 
 # The first run and two retries. A video that keeps stopping the server must not be retried for ever
 MAX_JOB_ATTEMPTS = 3
+INDEX_VERSION = 2  # raise when what is indexed changes, so that older indexes are built again
 
 
 class VideoRepository:
@@ -379,14 +380,22 @@ class VideoRepository:
         return success
     
     async def index_transcript(self, video_id: str, transcript: Dict[str, Any]) -> None:
-        """Build the search index for a video from its transcript segments"""
-        documents = [
-            Document(page_content=segment["text"].strip(),
-                     metadata={"type": "transcript", "start": segment["start"], "end": segment["end"]})
-            for segment in transcript.get("segments", []) if segment.get("text", "").strip()
-        ]
-        if not documents:
+        """Build the search index for a video from its transcript segments.
+
+        Each entry is two neighbouring segments, because an answer is often split between them or only makes sense
+        with its neighbour.
+        """
+        lines = [[number, segment["start"], segment["end"], segment["text"].strip()] for number, segment in enumerate(
+            s for s in transcript.get("segments", []) if s.get("text", "").strip())]
+        if not lines:
             raise ValueError(f"No speech found in the transcript of video {video_id}")
+        documents = []
+        for first in range(max(len(lines) - 1, 1)):
+            pair = lines[first:first + 2]
+            documents.append(Document(
+                page_content=" ".join(line[3] for line in pair),
+                metadata={"type": "transcript", "index": INDEX_VERSION, "start": pair[0][1], "end": pair[-1][2],
+                          "lines": pair}))
         if not await self.vector_store.create_vector_from_documents(documents, video_id):
             raise RuntimeError(f"Could not build the search index for video {video_id}")
 
@@ -395,8 +404,12 @@ class VideoRepository:
         return await self.vector_store.get_vector_store(video_id)
     
     async def vector_store_exists(self, video_id: str) -> bool:
-        """Check if vector store index file exists in storage"""
-        return await self.vector_store.vector_store_exists(video_id)
+        """Whether there is a search index that can be used. One made by an older version has to be built again."""
+        if not await self.vector_store.vector_store_exists(video_id):
+            return False
+        store = await self.vector_store.get_vector_store(video_id)
+        found = await asyncio.to_thread(store.similarity_search, "video", k=1)
+        return bool(found) and found[0].metadata.get("index") == INDEX_VERSION
 
     async def _get_or_create_vector_store(self, video_id: str):   
         # Check if vector store already exists

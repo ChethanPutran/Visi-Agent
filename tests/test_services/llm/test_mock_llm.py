@@ -13,7 +13,7 @@ TRANSCRIPT = {"text": "Welcome to the talk. Today we look at solar panels. " * 4
 
 class Store:
     def similarity_search(self, query: str, k: int = 5) -> list:
-        return [SimpleNamespace(page_content="solar panels", metadata={"type": "speech", "start": 1, "end": 4})]
+        return [SimpleNamespace(page_content="solar panels", metadata={"lines": [[0, 1, 4, "solar panels"]]})]
 
 
 class RealAgent:
@@ -59,7 +59,7 @@ def test_answer_quotes_the_matching_excerpts() -> None:
 
     answer = asyncio.run(run())["answer"]
     assert "Mock answer" in answer
-    assert "[speech 1s-4s] solar panels" in answer
+    assert "[transcript 1s-4s] solar panels" in answer
 
 
 def test_real_agent_is_used_when_mock_is_off(monkeypatch: pytest.MonkeyPatch) -> None:

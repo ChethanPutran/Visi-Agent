@@ -30,7 +30,7 @@ class Model(FakeListChatModel):
 
 class Store:
     def similarity_search(self, query: str, k: int = 5) -> list:
-        return [SimpleNamespace(page_content=SECRET, metadata={"type": "speech", "start": 0, "end": 3})]
+        return [SimpleNamespace(page_content=SECRET, metadata={"lines": [[0, 0, 3, SECRET]]})]
 
 
 class Repo:
@@ -112,7 +112,7 @@ def test_private_video_sends_nothing(catalogue: Catalogue, sent: list) -> None:
     answer = ask(made)
     assert summarise(made) is None
     assert "private" in answer
-    assert f"[speech 0s-3s] {SECRET}" in answer
+    assert f"[transcript 0s-3s] {SECRET}" in answer
     assert sent == []
 
 

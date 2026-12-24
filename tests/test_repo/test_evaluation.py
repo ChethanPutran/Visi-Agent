@@ -43,7 +43,7 @@ class Model(FakeListChatModel):
 
 
 def small_set(folder: Path) -> Path:
-    lines = ["the roof is leaking", "apples are red", "bananas are yellow", "pears are green",
+    lines = ["the roof is leaking", "nobody noticed until january", "apples are red", "bananas are yellow", "pears are green",
              "plums are purple", "limes are sour", "figs are sweet"]
     path = folder / "small.json"
     path.write_text(json.dumps({
@@ -62,7 +62,7 @@ def test_sets_are_well_formed(path: Path) -> None:
     made = json.loads(path.read_text())
     segments, questions = made["segments"], made["questions"]
     # With no more lines than are sent, search could not miss
-    assert len(segments) > 3 * evaluate.SENT_WITH_QUESTION
+    assert len(segments) > 20
     assert all(s["start"] < s["end"] and s["text"].strip() for s in segments)
     assert any(q["answer_at"] is None for q in questions)
     assert len({q["question"] for q in questions}) == len(questions)
@@ -151,6 +151,6 @@ def test_speech_is_scored_against_what_was_said(tmp_path: Path) -> None:
                              for i, text in enumerate(lines)]}
 
     result = asyncio.run(evaluate.evaluate_speech(path, Words(), transcribe, say))
-    assert (result["wrong"], result["words"]) == (1, 22)
+    assert (result["wrong"], result["words"]) == (1, 26)
     assert result["checked"] == 2 and result["lost"] == ["are apples bananas pears plums limes figs"]
     assert (result["found"], result["answerable"]) == (1, 2)
