@@ -19,7 +19,7 @@ speech only.
 |---|---|
 | Start the API (127.0.0.1:8000) | `.venv/bin/python main.py` |
 | Start the page (127.0.0.1:5000) | `.venv/bin/python frontend/app.py` |
-| Run the working tests | `.venv/bin/python -B -m pytest tests/test_repo tests/test_frontend tests/test_services/api tests/test_services/video/test_delete_video.py tests/test_services/video/test_video_records.py tests/test_services/video/test_saved_jobs.py tests/test_services/queue tests/test_services/video/test_chunk_records.py tests/test_services/video/test_duplicates.py tests/test_services/llm tests/tests_processing/test_chunker.py` |
+| Run the working tests | `.venv/bin/python -B -m pytest tests/test_repo tests/test_frontend tests/test_services/api tests/test_services/video/test_audio_problems.py tests/test_services/video/test_delete_video.py tests/test_services/video/test_video_records.py tests/test_services/video/test_saved_jobs.py tests/test_services/queue tests/test_services/video/test_chunk_records.py tests/test_services/video/test_duplicates.py tests/test_services/llm tests/tests_processing/test_chunker.py` |
 | Check a commit message | `python3 scripts/check_commit_msg.py --title "fix(api): ..."` |
 
 Needs Python 3.11, `ffmpeg` and an env file (`.env.development`). Older tests do not work (ISS-0019); do not run the
