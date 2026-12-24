@@ -471,6 +471,8 @@ Example:
 APP_ENV=development
 
 GEMINI_API_KEY=your_gemini_api_key
+# true: summaries and answers quote the transcript, and Gemini is not called
+LLM_MOCK=false
 
 VECTOR_PROVIDER=faiss
 VECTOR_DB_PATH=./data/vectors

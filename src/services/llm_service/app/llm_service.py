@@ -3,7 +3,8 @@ from typing import Dict, Any, Optional, List
 from dataclasses import dataclass
 from datetime import datetime
 from src.services.llm_service.app.agent.core.video_agent import VideoAnalyticsAgent
-from src.shared.config.settings import LLMModels
+from src.services.llm_service.app.agent.core.mock_agent import MockVideoAgent
+from src.shared.config.settings import LLMModels, settings
 from src.shared.storage.repository import VideoRepository, ChatRepository
 from src.shared.contracts.video_metadata import VideoMetadata
 from src.shared.logging.logger import get_logger
@@ -25,18 +26,24 @@ class LLMService:
     """Manages MCP video sessions with persistence"""
     _instance: Optional["LLMService"] = None
 
-    def __init__(self, video_repo: VideoRepository, model: LLMModels = LLMModels.GEMINI):
+    def __init__(self, video_repo: VideoRepository, model: LLMModels = LLMModels.GEMINI,
+                 mock: bool = settings.LLM_MOCK):
         if self._initialized:
             return
 
         self._model = model
+        self._mock = mock
         self.video_repo = video_repo
         self.sessions: Dict[str, VideoSession] = {}
         self.agent_pool: Dict[str, VideoAnalyticsAgent] = {}
         self._initialized = True
-        logger.info(f"Using model: {model}")
+        if mock:
+            logger.warning("LLM_MOCK is on: summaries and answers quote the transcript, Gemini is not called")
+        else:
+            logger.info(f"Using model: {model}")
         
-    def __new__(cls, video_repo: VideoRepository, model: LLMModels = LLMModels.GEMINI):
+    def __new__(cls, video_repo: VideoRepository, model: LLMModels = LLMModels.GEMINI,
+                mock: bool = settings.LLM_MOCK):
         if cls._instance is None:
             cls._instance = super().__new__(cls)
             cls._instance._initialized = False
@@ -47,11 +54,14 @@ class LLMService:
     def model(self) -> LLMModels:
         return self._model
     
+    def _new_agent(self):
+        return MockVideoAgent() if self._mock else VideoAnalyticsAgent(self.model)
+
     async def _get_agent(self,video_id):
         # Create or reuse agent
         agent = self.agent_pool.get(video_id)
         if not agent:
-            agent = VideoAnalyticsAgent(self.model)
+            agent = self._new_agent()
             self.agent_pool[video_id] = agent
         return agent
 
@@ -169,7 +179,7 @@ class LLMService:
 
         else:
             # General chat without video context
-            agent = VideoAnalyticsAgent(self.model)
+            agent = self._new_agent()
             response = await agent.chat(question, chat_history)
             
         return response

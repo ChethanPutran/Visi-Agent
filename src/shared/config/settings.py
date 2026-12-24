@@ -120,6 +120,8 @@ class Settings(BaseSettings):
 
     # --- LLM Configuration ---
     LLM_MODEL: LLMModels = LLMModels.GEMINI
+    # Answer from the transcript without calling Gemini, to try the app without spending quota
+    LLM_MOCK: bool = False
     LLM_TEMPERATURE: float = 0.1
     LLM_MAX_TOKENS: int = 1000
     LLM_TOP_P: float = 1.0
