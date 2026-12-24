@@ -1,5 +1,6 @@
 import os
 import asyncio
+import shutil
 from typing import List, Dict, Any, Optional
 from langchain_community.vectorstores import FAISS
 from langchain_core.documents import Document
@@ -117,3 +118,19 @@ class FaissVectorProvider(VectorStoreProvider):
         path = self._get_index_path(namespace)
         # FAISS saves an index.faiss and index.pkl file
         return os.path.exists(os.path.join(path, "index.faiss"))
+
+    async def delete_vectors(self, ids: List[str], namespace: Optional[str] = None):
+        store = await self._get_or_load_store(namespace)
+        await asyncio.to_thread(store.delete, ids)
+        await asyncio.to_thread(store.save_local, self._get_index_path(namespace))
+
+    async def delete_all(self, namespace: Optional[str] = None):
+        self.stores.pop(namespace or self.collection_name, None)
+        shutil.rmtree(self._get_index_path(namespace), ignore_errors=True)
+
+    async def create_vector_store(self, namespace: Optional[str] = None):
+        # FAISS cannot build an empty index; it is created from the first documents.
+        raise NotImplementedError("Use create_vector_from_documents for FAISS")
+
+    async def get_vector_store(self, namespace: Optional[str] = None) -> FAISS:
+        return await self._get_or_load_store(namespace)

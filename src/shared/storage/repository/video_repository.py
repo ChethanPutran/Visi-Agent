@@ -1,5 +1,6 @@
 
 import json
+import uuid
 from typing import List, Optional, BinaryIO, Dict, Any
 from io import BytesIO
 from os import path
@@ -7,7 +8,8 @@ from fastapi import UploadFile
 from langchain_community.vectorstores import FAISS
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from src.services.video_processing.app.contracts.schemas import VideoProcessingStatus
+from src.services.video_processing.app.contracts.schemas import VideoProcessingStatus, ProcessingStage
+from src.services.api_gateway.app.schemas.video_schemas import VideoStatus
 from src.shared.config.settings import settings
 from src.shared.storage.base.base_cache import CacheProvider
 from src.shared.storage.base.base_vector_store import VectorStore, VectorStoreProvider
@@ -49,12 +51,22 @@ class VideoRepository:
     async def get_video_status(self, video_id: str) -> Optional[VideoProcessingStatus]:
         """Get processing status of a video"""
         data: Optional[str] = await self.cache.get(f"video:{video_id}:status")
+        from_disk = not data
+        if from_disk:
+            data = await self._read_text(f"status/{video_id}.json")
         if not data:
             return None
         try:
             status = VideoProcessingStatus.model_validate_json(data)
             logger.info(
                 f"Get Video Status for {video_id}: {status.current_stage}, {status.progress*100:.2f}%")
+            # The queue lives in memory, so a job that is only on disk did not survive a restart
+            unfinished = status.status == "processing" or status.current_stage == "queued"
+            if from_disk and unfinished:
+                status.status = VideoStatus.FAILED
+                status.current_stage = ProcessingStage.FAILED
+                status.message = "Processing was interrupted"
+                status.error = "The server stopped before processing finished"
             return status
         except Exception as e:
             # If the data in Redis is corrupt or double-encoded
@@ -67,6 +79,19 @@ class VideoRepository:
             key=f"video:{video_id}:status",
             value=status.model_dump_json()
         )
+        content = BytesIO(status.model_dump_json().encode('utf-8'))
+        await self.storage.save_file(content, f"status/{video_id}.json")
+
+    async def _read_text(self, file_path: str) -> Optional[str]:
+        if not await self.storage.file_exists(file_path):
+            return None
+        file_obj = await self.storage.get_file(file_path)
+        if not file_obj:
+            return None
+        try:
+            return file_obj.read().decode('utf-8')
+        finally:
+            file_obj.close()
 
     async def set_video_results(self, video_id: str, results: Dict[str, Any]):
         """Set processing results and increment global count atomically"""
@@ -279,49 +304,54 @@ class VideoRepository:
             if file_obj:
                 file_obj.close()
 
+    @staticmethod
+    def _is_video_id(video_id: str) -> bool:
+        """True only for a complete ID in the form upload_video creates"""
+        try:
+            return str(uuid.UUID(video_id)) == video_id
+        except ValueError:
+            return False
+
     async def delete_video_data(self, video_id: str) -> bool:
-        """Delete all data associated with a video"""
-        success = True
+        """Delete all data belonging to exactly one video.
 
-        # Find and delete video file
-        videos = await self.storage.list_files("videos/")
-        for video in videos:
-            if video_id in video.get('name', '') or video_id in video.get('path', ''):
-                success = success and await self.storage.delete_file(video['path'])
+        Returns False if the video does not exist. Raises RuntimeError if some files
+        could not be deleted; the metadata is then kept so the delete can be retried.
+        """
+        if not self._is_video_id(video_id):
+            return False
 
-        # Delete transcript files
-        for format in ["json", "txt", "srt"]:
-            transcript_path = f"transcripts/{video_id}.{format}"
-            if await self.storage.file_exists(transcript_path):
-                success = success and await self.storage.delete_file(transcript_path)
+        # The extension varies, so list these folders and compare the whole name
+        paths = [
+            file["path"]
+            for folder in ("videos/", "thumbnails/")
+            for file in await self.storage.list_files(folder)
+            if path.splitext(file["name"])[0] == video_id
+        ]
+        fixed_paths = [f"transcripts/{video_id}.{ext}" for ext in ("json", "txt", "srt")] + [
+            f"summaries/{video_id}.txt",
+            f"frames/{video_id}.json",
+            f"status/{video_id}.json",
+            f"chat/{video_id}/history.json",
+        ]
+        paths += [p for p in fixed_paths if await self.storage.file_exists(p)]
 
-        # Delete summary
-        summary_path = f"summaries/{video_id}.txt"
-        if await self.storage.file_exists(summary_path):
-            success = success and await self.storage.delete_file(summary_path)
+        metadata_path = f"metadata/{video_id}{settings.STORAGE_VIDEO_METADATA_EXT}"
+        has_metadata = await self.storage.file_exists(metadata_path)
+        if not paths and not has_metadata:
+            return False
 
-        # Delete frames
-        frames_path = f"frames/{video_id}.json"
-        if await self.storage.file_exists(frames_path):
-            success = success and await self.storage.delete_file(frames_path)
+        await self.vector_store.delete_all(video_id)
+        for key in (f"video:{video_id}:status", f"video:{video_id}:metadata",
+                    f"video:{video_id}:results", f"chat:{video_id}:history"):
+            await self.cache.delete(key)
 
-        # Delete metadata
-        ext = settings.STORAGE_VIDEO_METADATA_EXT
-        metadata_path = f"metadata/{video_id}{ext}"
-        if await self.storage.file_exists(metadata_path):
-            success = success and await self.storage.delete_file(metadata_path)
-
-        # Delete cached data
-        cache_files = await self.storage.list_files(f"cache/{video_id}")
-        for cache_file in cache_files:
-            success = success and await self.storage.delete_file(cache_file['path'])
-
-        # Delete any other related files (e.g. thumbnails)
-        thumbnails = await self.storage.list_files("thumbnails/")
-        for thumbnail in thumbnails:
-            if video_id in thumbnail.get('name', '') or video_id in thumbnail.get('path', ''):
-                success = success and await self.storage.delete_file(thumbnail['path'])
-        return success
+        failed = [p for p in paths if not await self.storage.delete_file(p)]
+        if not failed and has_metadata and not await self.storage.delete_file(metadata_path):
+            failed.append(metadata_path)
+        if failed:
+            raise RuntimeError(f"Could not delete: {', '.join(failed)}")
+        return True
 
     async def get_storage_info(self) -> Dict[str, Any]:
         """Get storage information and statistics"""
@@ -387,6 +417,18 @@ class VideoRepository:
             success = success and await self.storage.delete_file(file_info['path'])
         return success
     
+    async def index_transcript(self, video_id: str, transcript: Dict[str, Any]) -> None:
+        """Build the search index for a video from its transcript segments"""
+        documents = [
+            Document(page_content=segment["text"].strip(),
+                     metadata={"type": "transcript", "start": segment["start"], "end": segment["end"]})
+            for segment in transcript.get("segments", []) if segment.get("text", "").strip()
+        ]
+        if not documents:
+            raise ValueError(f"No speech found in the transcript of video {video_id}")
+        if not await self.vector_store.create_vector_from_documents(documents, video_id):
+            raise RuntimeError(f"Could not build the search index for video {video_id}")
+
     async def get_vector_store(self, video_id: str) -> VectorStore:
         """Get the standardized path for the vector store index file"""
         return await self.vector_store.get_vector_store(video_id)

@@ -2,6 +2,7 @@ from src.shared.config.settings import settings
 from src.shared.storage.base.base_vector_store import VectorStoreProvider
 from src.shared.storage.providers.vector.chroma_provider import ChromaVectorProvider
 from src.shared.storage.providers.vector.pinecone_provider import PineconeVectorProvider
+from src.shared.storage.providers.vector.faiss_provider import FaissVectorProvider
 from src.shared.logging.logger import get_logger
 
 logger = get_logger(__name__)
@@ -9,6 +10,7 @@ logger = get_logger(__name__)
 class VectorStoreProviders:
     CHROMA="chroma"
     PINECONE="pinecone"
+    FAISS="faiss"
     LOCLAL="local"
 
 class VectorStoreService:
@@ -21,7 +23,13 @@ class VectorStoreService:
         if self._initialized:
             return
         
-        if provider == VectorStoreProviders.CHROMA:
+        if provider == VectorStoreProviders.FAISS:
+            from langchain_huggingface import HuggingFaceEmbeddings
+            self._provider = FaissVectorProvider(
+                embedding_model=HuggingFaceEmbeddings(model_name=settings.CHROMA_EMBEDDING_MODEL),
+                persist_directory=settings.VECTOR_DB_PATH
+            )
+        elif provider == VectorStoreProviders.CHROMA:
             self._provider = ChromaVectorProvider(
                 embedding_model=settings.CHROMA_EMBEDDING_MODEL,
                 collection_name=settings.CHROMA_COLLECTION_NAME,

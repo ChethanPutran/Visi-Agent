@@ -57,7 +57,10 @@ class QueryService:
             chat_history=messages,
             video_id=video_id)
         
-        result["answer"] = result.get("answer", "No answer found")
+        if result.get("error"):
+            # Surface the failure and keep it out of the chat history
+            raise RuntimeError(result["error"])
+        result["answer"] = result.get("answer") or "No answer found"
 
         if include_timestamps and "timestamps" not in result:
             result["timestamps"] = result.get("timestamps", [])
@@ -67,7 +70,7 @@ class QueryService:
 
         messages.append({"role": "assistant", "content": result["answer"]})
         
-        await self.repository.set_chat_history(video_id, messages)
+        await self.repository.save_chat_history(video_id, messages)
          
         return result
     

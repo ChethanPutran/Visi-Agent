@@ -4,3 +4,7 @@
 .env.local
 .env.test
 .env
+
+# Claude Code local notes
+CLAUDE.md
+.venv/

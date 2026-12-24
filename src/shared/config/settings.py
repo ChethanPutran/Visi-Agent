@@ -192,7 +192,7 @@ class Settings(BaseSettings):
     @classmethod
     def check_s3_config(cls, v: Optional[str], info: ValidationInfo) -> Optional[str]:
         """Ensure Endpoint is present if Storage is set to S3"""
-        if info.data.get("STORAGE_PROVIDER") in [StorageType.S3, StorageType.MINIO] and not v:
+        if info.data.get("STORAGE_PROVIDER") in [StorageProviders.S3, StorageProviders.MINIO] and not v:
             raise ValueError("S3_ENDPOINT must be provided when using S3/MinIO storage")
         return v
 
@@ -208,7 +208,7 @@ class Settings(BaseSettings):
     @computed_field
     @property
     def is_local(self) -> bool:
-        return self.STORAGE_PROVIDER == StorageType.LOCAL
+        return self.STORAGE_PROVIDER == StorageProviders.LOCAL
 
     # --- Helper Properties ---
     @property

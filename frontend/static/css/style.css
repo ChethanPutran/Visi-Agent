@@ -853,3 +853,31 @@ body {
     from { opacity: 0; }
     to { opacity: 1; }
 }
+
+/* Rendered Markdown in the summary panel */
+#summaryOutput {
+    white-space: normal;
+    font-family: inherit;
+}
+#summaryOutput h1, #summaryOutput h2, #summaryOutput h3 {
+    font-size: 14px;
+    margin: 12px 0 6px;
+}
+#summaryOutput p, #summaryOutput ul, #summaryOutput ol {
+    margin: 0 0 8px;
+}
+#summaryOutput ul, #summaryOutput ol {
+    padding-left: 20px;
+}
+
+/* Processing history inside a status card */
+.event-log {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: 140px;
+    overflow-y: auto;
+    font-size: 11px;
+    color: var(--text-muted);
+    white-space: pre-wrap;
+}

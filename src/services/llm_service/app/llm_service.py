@@ -69,10 +69,9 @@ class LLMService:
             
             # Get video data from storage
             transcript = await self.video_repo.get_transcript(video_id)
-            frames_data = await self.video_repo.get_frames_data(video_id)
             metadata = await self.video_repo.get_video_metadata(video_id)
 
-            if not transcript or not frames_data or metadata is None:
+            if not transcript or metadata is None:
                 return {
                     "success": False,
                     "error": "Video not fully processed or data not found"
@@ -81,9 +80,6 @@ class LLMService:
             # Parse data
             if isinstance(transcript, str):
                 transcript = json.loads(transcript)
-
-            if isinstance(frames_data, str):
-                frames_data = json.loads(frames_data)
 
           
             agent = await self._get_agent(video_id)
@@ -98,7 +94,9 @@ class LLMService:
             )
 
             # Update agent state
-            store = await self.video_repo.get_vector_store(video_id)  # Ensure vector store is initialized
+            if not await self.video_repo.vector_store_exists(video_id):
+                await self.video_repo.index_transcript(video_id, transcript)
+            store = await self.video_repo.get_vector_store(video_id)
             
             agent.load_video(store)
 
@@ -167,7 +165,7 @@ class LLMService:
                         "error": f"Video {video_id} not loaded: {load_result.get('error', 'Unknown error')}"
                     }
             session = self.sessions[video_id]
-            response = await session.agent.chat(question, chat_history, video_id)
+            response = await session.agent.chat(question, chat_history)
 
         else:
             # General chat without video context
@@ -180,18 +178,3 @@ class LLMService:
         """Generate video summary from transcript and frames"""
         agent = await self._get_agent(video_id)
         return await agent.generate_summary(video_id, transcript, frames_data)
-
-if __name__ == "__main__":    # Example usage
-    # from src.shared.storage.providers import ChromaVectorProvider, LocalStorageProvider
-    # from src.shared.config.settings import StorageProviders, LLMModel
-
-    # video_repo = VideoRepository(storage=LocalStorageProvider())
-    # mcp_service = MCPService(video_repo, model=LLMModel.GEMINI)
-
-    # VIDEO_ID = "8bf5d8af-aa6d-4ae1-818a-68ac6012b58d"
-
-    # async def test_load_video():
-    #     await mcp_service.load_video(VIDEO_ID)
-
-    # import asyncio
-    # asyncio.run(test_load_video())

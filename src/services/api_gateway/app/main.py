@@ -15,7 +15,9 @@ from src.shared.storage.factories.blob_storage_service import BlobStorageService
 from src.shared.storage.factories.vector_storage_service import VectorStoreService
 from src.services.query_services.app.handlers.query_service import QueryService
 from src.services.video_ingestion.app.handlers.video_service import VideoService
-from src.services.llm_service.app.llm_service import MCPService
+from src.services.llm_service.app.llm_service import LLMService
+from src.services.video_processing.app.processors.video_pipeline import VideoPipeline
+from src.shared.storage.repository.chat_repository import ChatRepository
 from src.services.api_gateway.app.routes import (
     home_routes,
     video_routes,
@@ -39,13 +41,15 @@ async def lifespan(app: FastAPI):
     cache_service = CacheService(settings.CACHE_PROVIDER) # Singleton Factory
 
 
-    mcp = MCPService(storage_service, settings.LLM_MODEL)
     video_repo = VideoRepository(storage=storage_service.provider,
                                  vector_store=vector_provider.provider,
                                  cache=cache_service.provider
                                  )
-    video_service = VideoService(video_repo, queue_service, mcp)
-    query_service = QueryService(mcp,cache_service.provider)
+    llm_service = LLMService(video_repo, settings.LLM_MODEL)
+    video_service = VideoService(video_repo, queue_service.provider, llm_service,
+                                 VideoPipeline(llm_service))
+    chat_repo = ChatRepository(storage_service.provider, cache_service.provider)
+    query_service = QueryService(llm_service, chat_repo)
 
     app.state.queue_service = queue_service.provider
     app.state.cache_service = cache_service.provider

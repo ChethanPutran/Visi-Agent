@@ -1,5 +1,6 @@
 
 import json
+from io import BytesIO
 from typing import List, Optional 
 from src.shared.storage.base.base_cache import CacheProvider
 from src.shared.storage.base.base_storage import StorageProvider
@@ -14,8 +15,8 @@ class ChatRepository:
     
     async def save_chat_history(self, video_id: str, history: List[dict[str, str]]):
         """Save chat history for a video"""
-        # Save to storage
-        await self.storage.save_file(history, f"chat/{video_id}/history.json")
+        content = BytesIO(json.dumps(history).encode('utf-8'))
+        await self.storage.save_file(content, f"chat/{video_id}/history.json")
 
         # Update cache
         await self.set_chat_history(video_id, history)
@@ -27,9 +28,11 @@ class ChatRepository:
             return history
 
         # If not in cache, load from storage
-        history = await self.storage.get_file(f"chat/{video_id}/history.json")
-        if history:
-            history = json.loads(history)
+        history = None
+        file_obj = await self.storage.get_file(f"chat/{video_id}/history.json")
+        if file_obj:
+            with file_obj:
+                history = json.loads(file_obj.read())
             # Update cache
             await self.set_chat_history(video_id, history)
         return history

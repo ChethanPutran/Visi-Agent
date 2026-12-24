@@ -42,6 +42,8 @@ filterwarnings = [
 
 [project.optional-dependencies]
 test = [
+    "pytest",
+    "httpx",
     "anyio",
     "pytest-asyncio",
     "pytest-tornasync",

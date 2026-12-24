@@ -130,7 +130,7 @@ class VideoProcessor:
                 # ----------------------
                     
                 timestamp = cap.get(cv2.CAP_PROP_POS_MSEC) / 1000.0
-                base64_image = self.encode_image_to_base64(resized_frame)
+                base64_image = self._encode_to_base64(resized_frame)
                 
                 frame_batch.append({
                     "timestamp": round(timestamp, 2),
@@ -230,7 +230,7 @@ class VideoProcessor:
                 timestamp = count / fps
 
             # Prepare frame for batch processing
-            base64_image = self.encode_image_to_base64(frame)
+            base64_image = self._encode_to_base64(frame)
 
             frame_batch.append({
                 "timestamp": timestamp,
@@ -327,7 +327,7 @@ class VideoProcessor:
                 timestamp = count / fps
 
                 # Prepare frame for batch processing
-                base64_image = self.encode_image_to_base64(frame)
+                base64_image = self._encode_to_base64(frame)
 
                 frame_batch.append({
                     "timestamp": timestamp,

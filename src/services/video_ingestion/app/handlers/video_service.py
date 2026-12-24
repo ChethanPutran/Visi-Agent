@@ -9,7 +9,7 @@ from src.shared.storage.repository.video_repository import VideoRepository
 from src.shared.storage.factories import QueueService
 from src.shared.contracts.video_metadata import VideoMetadata
 from src.services.api_gateway.app.schemas.video_schemas import VideoStatus
-from src.services.video_processing.app.contracts.schemas import VideoProcessingStatus, ProcessingStage
+from src.services.video_processing.app.contracts.schemas import VideoProcessingStatus, ProcessingStage, ProcessingStageInfo
 from src.shared.logging.logger import get_logger
 from src.services.video_processing.app.processors.video_pipeline import VideoPipeline
 
@@ -150,6 +150,7 @@ class VideoService:
             message="Video queued for processing",
             error=None
         )
+        self._record_event(status)
         await self.set_video_status(video_id, status)
         await self.video_queue.push({
             "video_id": video_id,
@@ -319,16 +320,11 @@ class VideoService:
         # return paginated, len(all_videos)
 
     async def delete_video(self, video_id: str) -> bool:
-        """Delete video and all associated data"""
-        try:
-            # Delete from cache
-            success = await self.repository.delete_video_data(video_id)
+        """Delete a video and all its data. Returns False if it does not exist."""
+        deleted = await self.repository.delete_video_data(video_id)
+        if deleted:
             logger.info(f"Deleted video {video_id}")
-            return success
-
-        except Exception as e:
-            logger.error(f"Error deleting video {video_id}: {str(e)}")
-            return False
+        return deleted
 
     async def health_check(self) -> Dict[str, Any]:
         """Service health check"""
@@ -378,8 +374,25 @@ class VideoService:
                 metadata.status = status
                 await self.repository.save_video_metadata(metadata)
 
+        self._record_event(status_obj)
+
         # CRITICAL: Always push to cache so the frontend sees the update
         await self.repository.set_video_status(video_id, status_obj)
+
+    def _record_event(self, status_obj: VideoProcessingStatus):
+        """Append the current step to the processing history, skipping repeats"""
+        last = status_obj.stages[-1] if status_obj.stages else None
+        stage = ProcessingStage(status_obj.current_stage)
+        if last and (last.stage, last.message) == (stage, status_obj.message):
+            return
+        status_obj.stages.append(ProcessingStageInfo(
+            stage=stage,
+            status=status_obj.status,
+            start_time=datetime.now(),
+            progress=status_obj.progress,
+            message=status_obj.message,
+            error=status_obj.error
+        ))
 
     async def _save_processing_results(self, video_id: str, result: Dict[str, Any]):
         """Save processing results to storage"""
@@ -391,18 +404,18 @@ class VideoService:
             await self.repository.save_transcript(video_id, result["transcript"])
 
         # Save summary
-        if "summary" in result:
+        if result.get("summary"):
             await self.repository.save_summary(video_id, result["summary"])
 
         # Save frames data
-        if "frames" in result:
+        if result.get("frames"):
             await self.repository.save_frames(video_id, result["frames"])
 
         # Cache results
         await self.repository.set_video_results(video_id, result)
 
         # Save embeddings
-        if "embeddings" in result:
+        if result.get("embeddings"):
             await self.repository.save_embeddings(video_id, result["embeddings"])
 
         logger.debug(
