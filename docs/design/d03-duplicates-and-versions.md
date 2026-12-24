@@ -1,0 +1,59 @@
+# D03: Duplicates, partial re-indexing and versions
+
+Purpose: decide how repeated and edited videos are recognised, reprocessed and compared (R5, R6, R7).
+
+Status: design, nothing built yet
+
+## Duplicates, edited videos and versions
+
+### Duplicate uploads (R5)
+
+Every upload currently gets a new random `video_id`, so the same file is stored and processed again.
+
+1. Compute a SHA-256 hash of the file at upload and save it in the metadata.
+2. On a match, discard the new file, return the existing video and show “Already uploaded”.
+3. Backfill hashes for videos uploaded earlier.
+
+This catches identical files, including renamed ones, but not re-encoded or trimmed copies.
+
+### Partial re-indexing (R6)
+
+Split a video into chunks, fingerprint each, and redo only those that differ. A **Replace video** action tells the system which video is being updated.
+
+Example: a 60-second video edited from 30s to 45s, with fixed 10-second chunks for simplicity.
+
+| Chunk | Fingerprint | Action |
+| --- | --- | --- |
+| 0–30s (three chunks) | Same | Reuse |
+| 30–40s | Different | Redo |
+| 40–50s | Different | Redo |
+| 50–60s | Same | Reuse |
+
+Each version has a manifest:
+
+```json
+{"video_id": "abc", "version": 2,
+ "speech": [{"id": "s4", "start": 31.2, "end": 38.9, "hash": "9f2…", "changed_in": 2}],
+ "picture": [{"id": "p3", "start": 30.0, "end": 45.0, "hash": "a41…", "changed_in": 2}]}
+```
+
+- Speech and picture have separate chunks. Fingerprint decoded audio and frames with perceptual hashes, not file bytes.
+- Inserted or cut footage shifts later chunks. Split at pauses or scene changes and align the hash lists like a text diff.
+- Transcribe a few seconds beyond each changed chunk so sentences are not cut.
+- Keep replaced chunks for comparison. Search only the current manifest’s chunks.
+- A chunk shared by versions is deleted only when nothing references it.
+- Refresh the summary after any change (one Gemini call, if the policy allows it).
+
+### Version comparison (R7)
+
+After indexing a new version, ordinary code compares the manifests and saves the differences. The values below are invented for illustration.
+
+```json
+{"from": 1, "to": 2, "changes": [
+  {"type": "modified", "start": 30, "end": 45,
+   "before": "We save enterprises 40% on their budget.",
+   "after": "We save enterprises 58% on their budget."}
+]}
+```
+
+The change type is `modified`, `added` or `removed`. A `compare_versions` tool supplies this record to the model, and the app fetches it directly for change questions. Ignore punctuation and capitals when comparing speech. Without frame descriptions, report that the picture changed but not how.

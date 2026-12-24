@@ -1,0 +1,24 @@
+# D08: Security, quality, cost and reliability
+
+Purpose: list the cross-cutting gaps and the action planned for each. Individual defects are rows in [ISSUES.md](ISSUES.md).
+
+Status: partly done, see the table
+
+## Security, quality, cost and reliability
+
+Deletion is fixed: it accepts only a complete video ID and matches it exactly, with automated tests. Videos, transcripts and logs are no longer tracked in git, but older copies remain in the pushed history (ISS-0006).
+
+| Area | Gap | Proposed action |
+| --- | --- | --- |
+| Deletion | Fixed; previously matched part of a file name | Done: requires a full ID and matches it exactly |
+| Access | No login; the `REQUIRE_AUTH` setting has no effect (ISS-0007) | Build it before exposing beyond one machine |
+| Uploads | Only the declared content type is checked | Verify the file and limit its size |
+| Privacy | Older videos, transcripts and logs remain in git history | Decide whether to rewrite the history (ISS-0006) |
+| Answer quality | No measurement | Fixed videos with known answers |
+| Evidence | Sources and confidence always empty | Return clickable timestamps |
+| Cost | No limit on model calls | Daily cap and cached answers, enforced by the outbound gate |
+| Reliability | Queued jobs lost on restart | Persistent queue |
+| Testing | Existing tests do not run | Rewrite with a stand-in model |
+| Deployment | Dockerfile and dependency list incomplete | Declare all dependencies |
+| Long videos | Behaviour untested | Test an hour-long file; summarise in parts |
+| Languages | Non-English untested | Confirm which are needed |

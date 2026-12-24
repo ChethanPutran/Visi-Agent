@@ -1,0 +1,29 @@
+# Audit of the current system
+
+Purpose: say what exists and works today, so nobody assumes a designed feature is built.
+
+Status: current, checked 2026-12-24
+
+## Current system
+
+A Flask page (port 5000) calls a FastAPI service (port 8000), which processes videos in a background worker and stores everything as files under `data/`.
+
+| Part | What it does | Technology |
+| --- | --- | --- |
+| Frontend | Upload, library, status and events, chat, transcript, summary | Flask, JavaScript |
+| API gateway | Routes for videos, queries and health | FastAPI |
+| Ingestion | Saves uploads and runs one in-memory queue worker | asyncio |
+| Processing | Extracts audio, transcribes, samples frames, summarises | ffmpeg, Whisper, OpenCV |
+| Question answering | Retrieves 5 transcript segments and asks the model | LangChain, FAISS, Gemini |
+| Storage | Videos, transcripts, summaries, indexes, chat, status | Local files, keyed by `video_id` |
+
+**Question flow.** The API loads the video’s own FAISS index, building it from the transcript on first use. It sends the 5 closest segments with the question to Gemini. The excerpts are always attached, because the model was seen answering without searching and inventing content.
+
+**Working:** upload, processing, transcript, summary, single-video questions, saved processing events and chat, library selection.
+
+**Not working or missing:**
+
+- Frame analysis: only the first five sampled frames are read, and none are described.
+- Multi-video questions: the request is rejected (HTTP 422) and the handler behind it is empty.
+- Temporal, comparison, search and suggestion queries are empty stubs.
+- Detailed health check and the `/api/v1/query/` page return errors.

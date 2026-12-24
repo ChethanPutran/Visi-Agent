@@ -1,4 +1,4 @@
-from typing import List
+from typing import List, Optional
 
 from langchain.agents import create_agent
 from langchain_community.vectorstores import VectorStore
@@ -70,6 +70,14 @@ class VideoAnalyticsAgent:
             system_prompt=agent_prompt
         )
 
+    async def generate_summary(self, video_id: str, transcript: dict, frames_data: Optional[List[dict]] = None) -> str:
+        """Summarise a video from its transcript and frame descriptions."""
+        descriptions = [f["description"] for f in frames_data or [] if f.get("description")]
+        return await self.chains["summary"].ainvoke({
+            "transcript_text": transcript.get("text", ""),
+            "visual_context": "\n".join(descriptions) or "None available"
+        })
+
     async def query_video(self, question: str):
         if not self.agent_executor:
             return {"error": "Video not loaded."}
@@ -90,18 +98,15 @@ class VideoAnalyticsAgent:
         """Chat interface that maintains context."""
         if not self.agent_executor:
             return {"error": "Video not loaded."}
-        
-        # Prepare input with chat history
-        input_data = {
-            "input": question,
-            "chat_history": chat_history
-        }
-        
+
         try:
-            res = await self.agent_executor.ainvoke(input_data) # type: ignore 
-            answer = res.get("output") or res.get("agent_outcome")
-            return {"answer": answer}
+            # chat_history ends with the current question. Send the matching excerpts with it,
+            # because the model cannot be relied on to call the search tool by itself.
+            earlier = [m for m in chat_history[:-1] if m["role"] != "system"]
+            excerpts = self.search_tool_instance.search(question)
+            current = {"role": "user", "content": f"Excerpts from the video:\n{excerpts}\n\nQuestion: {question}"}
+            res = await self.agent_executor.ainvoke({"messages": earlier + [current]}) # type: ignore
+            return {"answer": res["messages"][-1].text}
         except Exception as e:
             logger.error(f"Chat execution failed: {e}")
             return {"error": str(e)}
-

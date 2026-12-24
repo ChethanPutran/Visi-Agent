@@ -1,0 +1,35 @@
+# Enforces the commit message pattern (Conventional Commits, see AGENTS.md "Commit messages").
+name: commit-messages
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  commits:
+    name: commits
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Through env, never spliced into the script text (template injection).
+      - env:
+          BASE_REF: ${{ github.base_ref }}
+        run: python3 scripts/check_commit_msg.py --range "origin/${BASE_REF}..HEAD"
+
+  pr-title:
+    name: pr-title
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: python3 scripts/check_commit_msg.py --title "$TITLE"

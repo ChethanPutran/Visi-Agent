@@ -127,11 +127,11 @@ class VideoPipeline:
                     await callback(ProcessingStage.SUMMARIZATION, 0.8, "Generating AI summary...")
                     logger.debug(f"Updating status for {video_id}: {ProcessingStage.SUMMARIZATION} | Data: 0.8")
 
-                summary = await self.generate_summary(video_id, transcript, frames_data)
-            else:
-                paired_data = self.video_processor.get_frames_for_segments(video_path, transcript['segments'])
-                embeddings = self.process_video_to_store(paired_data)
-
+                try:
+                    summary = await self.generate_summary(video_id, transcript, frames_data)
+                except Exception as e:
+                    # Keep the transcript even if the LLM is unavailable
+                    logger.error(f"Summary generation failed for {video_id}: {e}")
 
             if callback:
                 await callback(ProcessingStage.COMPLETED, 1.0, "Processing complete!")

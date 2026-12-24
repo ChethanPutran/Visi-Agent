@@ -10,7 +10,15 @@ let ALL_VIDEOS = [];
  * Selects a video, updates the UI, and loads chat history.
  */
 async function selectVideo(id) {
+    if (id !== VIDEO_ID) {
+        // Don't leave the previous video's results on screen
+        for (const panel of ["transcript", "summary"]) {
+            document.getElementById(`${panel}Section`).classList.add("hidden");
+            document.getElementById(`${panel}Output`).textContent = "";
+        }
+    }
     VIDEO_ID = id;
+    localStorage.setItem("selectedVideo", id);
     document.getElementById("videoId").textContent = id;
     document.getElementById("videoInfo").classList.remove("hidden");
     
@@ -83,9 +91,10 @@ function updateButtons(status) {
 
     const isProcessing = (status === "processing" || status === "queued");
     const isDone = (status === "processed" || status === "failed");
+    const hasFailed = (status === "failed");
 
     // Enable Process button ONLY if it's not currently working and not already done
-    processBtn.disabled = (isProcessing || isDone);
+    processBtn.disabled = (isProcessing || status === "processed");
 
     // Enable analysis buttons only when finished
     transcriptBtn.disabled = !isDone;
@@ -94,6 +103,8 @@ function updateButtons(status) {
     // Visual cue for the process button
     if (isProcessing) {
         processBtn.innerHTML = `<i class="fas fa-spinner fa-spin"></i> Processing...`;
+    } else if (hasFailed) {
+        processBtn.innerHTML = `↻ Retry Processing`;
     } else if (isDone) {
         processBtn.innerHTML = `<i class="fas fa-check"></i> Processed`;
     } else {
@@ -117,25 +128,49 @@ async function processVideo() {
         response = await response.json();
         if (!response.success) throw new Error("Failed to start processing");
         
-        // Start polling for updates
-        const poller = setInterval(async () => {
-            const res = await fetch(`${API_BASE}/videos/${VIDEO_ID}/status`);
-            const data = await res.json();
-            
-            renderStatus(data);
-            updateButtons(data.status);
-            console.log("Polled status:", data.status);
-
-            if (["processed", "failed"].includes(data.status)) {
-                console.log("Processing finished with status:", data.status);
-                clearInterval(poller);
-            }
-        }, 1000); // Poll every 1000 ms
+        watchStatus(VIDEO_ID);
     } catch (e) {
         alert("Failed to start processing.");
         updateButtons("failed");
     }
 }
+const WATCHED = new Set();
+
+/** Polls one video until processing ends. */
+function watchStatus(id) {
+    if (WATCHED.has(id)) return;
+    WATCHED.add(id);
+
+    const poller = setInterval(async () => {
+        const res = await fetch(`${API_BASE}/videos/${id}/status`);
+        if (res.ok) {
+            const data = await res.json();
+            renderStatus(data);
+            if (id === VIDEO_ID) updateButtons(data.status);
+            if (!["processed", "failed"].includes(data.status)) return;
+        }
+        clearInterval(poller);
+        WATCHED.delete(id);
+    }, 1000);
+}
+
+/** Rebuilds the status cards and selection after a page load. */
+async function restoreState() {
+    await listVideos();
+
+    for (const video of ALL_VIDEOS) {
+        const res = await fetch(`${API_BASE}/videos/${video.id}/status`);
+        if (!res.ok) continue;
+        const data = await res.json();
+        if (data.current_stage === "not_started") continue;
+        renderStatus(data);
+        if (data.status === "processing" || data.current_stage === "queued") watchStatus(video.id);
+    }
+
+    const selected = localStorage.getItem("selectedVideo");
+    if (ALL_VIDEOS.some(v => v.id === selected)) await selectVideo(selected);
+}
+
 function renderStatus(data) {
     if (!data) return;
 
@@ -172,6 +207,7 @@ function renderStatus(data) {
                 </div>
             </div>
             <div class="status-error hidden"></div>
+            <ul class="event-log"></ul>
             <div class="status-footer">
                 <div class="meta-item"><span>ID: ${data.video_id.slice(0, 8)}...</span></div>
             </div>
@@ -195,10 +231,18 @@ function renderStatus(data) {
     circle.setAttribute('stroke-dasharray', `${percent}, 100`);
     card.querySelector('.percentage').textContent = `${percent}%`;
 
+    // Processing history
+    card.querySelector('.event-log').replaceChildren(...(data.stages || []).map(event => {
+        const item = document.createElement('li');
+        item.textContent = `${new Date(event.start_time).toLocaleTimeString()}  ${event.message || event.stage}`;
+        return item;
+    }));
+
     // Handle Error visibility
     const errorDiv = card.querySelector('.status-error');
     if (data.error) {
-        errorDiv.innerHTML = `<i class="fas fa-exclamation-triangle"></i> ${data.error}`;
+        errorDiv.innerHTML = `<i class="fas fa-exclamation-triangle"></i> `;
+        errorDiv.append(data.error); // as text: it can contain a file name
         errorDiv.classList.remove('hidden');
     } else {
         errorDiv.classList.add('hidden');
@@ -262,7 +306,11 @@ async function deleteVideo(id, event) {
                     </div>`;
             }
 
+            document.querySelector(`[data-video-id="${id}"]`)?.remove();
             await listVideos();
+        } else {
+            const error = await res.json();
+            alert(`Could not delete the video: ${error.detail}`);
         }
     } catch (e) {
         console.error("Error deleting video:", e);
@@ -283,20 +331,27 @@ function renderLibrary() {
         
         div.className = `video-item ${v.id === VIDEO_ID ? 'active' : ''}`;
         
-        // Note: The onclick for the main div handles selection, 
-        // while the button handles deletion with event.stopPropagation()
+        // The whole row selects the video; the delete button stops propagation
+        div.onclick = () => selectVideo(v.id);
+        div.style.cursor = "pointer";
         div.innerHTML = `
-            <div class="video-item-content" onclick="selectVideo('${v.id}')">
+            <div class="video-item-content">
                 <i class="fas fa-video"></i>
                 <div class="video-text">
-                    <span class="video-name">${v.filename || v.id.slice(0,8)}</span>
-                    <small class="status-tag ${statusClass}">${v.status}</small>
+                    <span class="video-name"></span>
+                    <small class="status-tag"></small>
                 </div>
             </div>
-            <button class="btn-delete" onclick="deleteVideo('${v.id}', event)" title="Delete Video">
+            <button class="btn-delete" title="Delete Video">
                 <i class="fas fa-trash"></i>
             </button>
         `;
+        // Uploaders choose the file name, so set it as text, never as HTML
+        div.querySelector(".video-name").textContent = v.filename || v.id.slice(0, 8);
+        const tag = div.querySelector(".status-tag");
+        tag.textContent = v.status;
+        tag.classList.add(statusClass);
+        div.querySelector(".btn-delete").onclick = event => deleteVideo(v.id, event);
         container.appendChild(div);
     });
 }
@@ -353,12 +408,16 @@ function appendMessage(text, isAi) {
 
     const wrapper = document.createElement("div");
     wrapper.className = `message-wrapper ${isAi ? 'ai' : 'user'}`;
-    // Clean the HTML after parsing it
-    const formattedText = isAi ? DOMPurify.sanitize(marked.parse(text)) : text;
     wrapper.innerHTML = `
     <div class="avatar">${isAi ? 'VA' : 'U'}</div>
-    <div class="message-content">${formattedText}</div>
+    <div class="message-content"></div>
     `;
+    const content = wrapper.querySelector(".message-content");
+    if (isAi) {
+        content.innerHTML = DOMPurify.sanitize(marked.parse(text));
+    } else {
+        content.textContent = text;
+    }
     container.appendChild(wrapper);
     container.scrollTop = container.scrollHeight;
     return wrapper;
@@ -377,15 +436,21 @@ async function fetchTranscript() {
     const res = await fetch(`${API_BASE}/videos/${VIDEO_ID}/transcript`);
     const data = await res.json();
     document.getElementById("transcriptSection").classList.remove("hidden");
-    document.getElementById("transcriptOutput").textContent = data;
+    document.getElementById("transcriptOutput").textContent =
+        res.ok ? data : data.detail || "Could not load the transcript";
 }
 
 async function fetchSummary() {
     const res = await fetch(`${API_BASE}/videos/${VIDEO_ID}/summary`);
     const data = await res.json();
     document.getElementById("summarySection").classList.remove("hidden");
-    document.getElementById("summaryOutput").textContent = data.summary;
+    const output = document.getElementById("summaryOutput");
+    if (res.ok) {
+        output.innerHTML = DOMPurify.sanitize(marked.parse(data.summary));
+    } else {
+        output.textContent = data.detail || "Could not load the summary";
+    }
 }
 
 // Initialize
-window.onload = listVideos;
+window.onload = restoreState;
