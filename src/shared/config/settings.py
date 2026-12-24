@@ -93,6 +93,7 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: Optional[SecretStr] = Field(None, validation_alias="GEMINI_API_KEY")
 
     # --- Whisper (Auto-detect CUDA for IISc CDS Servers) ---
+    MODEL_DIR: str = "./data/models"  # downloaded models are kept here and reused
     WHISPER_MODEL: str = "base"
     WHISPER_DEVICE: str = "cuda" if os.path.exists("/dev/nvidia0") else "cpu"
     
@@ -120,6 +121,8 @@ class Settings(BaseSettings):
 
     # --- LLM Configuration ---
     LLM_MODEL: LLMModels = LLMModels.GEMINI
+    # Answer from the transcript without calling Gemini, to try the app without spending quota
+    LLM_MOCK: bool = False
     LLM_TEMPERATURE: float = 0.1
     LLM_MAX_TOKENS: int = 1000
     LLM_TOP_P: float = 1.0

@@ -23,6 +23,9 @@ class VideoUploadResponse(BaseModel):
         None, description="Direct upload URL (for S3)")
     upload_time: Optional[datetime] = Field(default_factory=lambda: datetime.now(timezone.utc), 
     description="Upload timestamp")
+    duplicate: bool = Field(False, description="The file was already uploaded; video_id is the existing video")
+    similar_video_id: Optional[str] = Field(None, description="A video this one looks like a copy of")
+    similar_filename: Optional[str] = Field(None, description="That video's file name")
 
 
 class BatchUploadResult(BaseModel):

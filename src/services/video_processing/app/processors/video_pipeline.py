@@ -3,14 +3,9 @@ import asyncio
 import os
 import tempfile
 import pathlib
-from PIL import Image
-import cv2
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 from datetime import datetime
 from typing import Dict,Any, List
-# from sentence_transformers import MultiModalBERT # Or CLIP
-import torch
-from transformers import CLIPProcessor, CLIPModel
 from src.services.llm_service.app.llm_service import LLMService
 from src.shared.contracts.video_metadata import VideoMetadata, VideoFormat
 from src.services.video_processing.app.processors.text.summarizer import TextSummarizer
@@ -22,59 +17,18 @@ from src.shared.logging.logger import get_logger
 
 logger = get_logger(__name__)
 
+NOTHING_SAID = "This video has no speech, so there is nothing to summarise yet."
+
+
 class VideoPipeline:
     def __init__(self, llm_service: LLMService) -> None:
         self.llm_service = llm_service
         self.video_processor = VideoProcessor(llm_service)
         self.text_processor = TextSummarizer(llm_service)
         self.transcriber = Transcriber()
-        self.clip_processor = CLIPProcessor.from_pretrained("openai/clip-vit-base-patch32")
-        self.clip_model = CLIPModel.from_pretrained("openai/clip-vit-base-patch32")
 
     async def generate_summary(self, video_id, transcript, frames_data):
         return await self.text_processor.generate_summary(video_id, transcript, frames_data)
-
-    def process_video_to_store(self, paired_data: List[Dict]):
-        """
-        paired_data: Output from VideoProcessor.get_frames_for_segments
-        """
-        entries = []
-        
-        with torch.no_grad():
-            for pair in paired_data:
-                # 1. Embed the Text Caption
-                text_inputs = self.clip_processor(text=[pair['text']], return_tensors="pt", padding=True).to(self.device)
-                text_embeds = self.clip_model.get_text_features(**text_inputs)
-                text_embeds /= text_embeds.norm(p=2, dim=-1, keepdim=True)
-                
-                entries.append({
-                    "values": text_embeds.cpu().numpy().tolist()[0],
-                    "metadata": {
-                        "text": pair['text'],
-                        "start": pair['start'],
-                        "type": "audio_caption"
-                    }
-                })
-
-                # 2. Embed the representative frames in the batch
-                for f_data in pair['frame_batch']:
-                    # Convert OpenCV (BGR) to PIL (RGB) for CLIP
-                    pil_img = Image.fromarray(cv2.cvtColor(f_data['image'], cv2.COLOR_BGR2RGB))
-                    
-                    img_inputs = self.clip_processor(images=pil_img, return_tensors="pt").to(self.device)
-                    img_embeds = self.clip_model.get_image_features(**img_inputs)
-                    img_embeds /= img_embeds.norm(p=2, dim=-1, keepdim=True)
-
-                    entries.append({
-                        "values": img_embeds.cpu().numpy().tolist()[0],
-                        "metadata": {
-                            "text": pair['text'], # Link to transcript text
-                            "timestamp": f_data['timestamp'],
-                            "type": "visual_frame"
-                        }
-                    })
-        return entries
-    
 
     async def process(self, video_path: str, video_id: str, enable_vision_analysis: bool = True, callback=None,
                       transcript: Optional[Dict[str, Any]] = None, summary: Optional[str] = None,
@@ -95,6 +49,10 @@ class VideoPipeline:
                 if callback:
                     await callback(ProcessingStage.AUDIO_EXTRACTION, 0.1, "Extracting audio...")
                 audio_path = await self.extract_audio(video_path)
+                if audio_path is None:
+                    transcript = {"text": "", "segments": []}
+                    if on_transcript:
+                        await on_transcript(transcript)
 
             # --- STAGE: START CONCURRENT TASKS ---
             if callback:
@@ -130,6 +88,12 @@ class VideoPipeline:
                     await callback(ProcessingStage.SUMMARIZATION, 0.8, "Generating AI summary...")
                     logger.debug(f"Updating status for {video_id}: {ProcessingStage.SUMMARIZATION} | Data: 0.8")
 
+                described = any(frame.get("description") for frame in frames_data or [])
+                if summary is None and not transcript.get("text", "").strip() and not described:
+                    # Nothing to summarise, and a model asked anyway would make something up
+                    summary = NOTHING_SAID
+                    if on_summary:
+                        await on_summary(summary)
                 if summary is None:
                     try:
                         summary = await self.generate_summary(video_id, transcript, frames_data)
@@ -168,8 +132,22 @@ class VideoPipeline:
                 except Exception as e:
                     logger.error(f"Failed to delete temp audio: {e}")
 
-    async def extract_audio(self, video_path: str, moviepy=False) -> str:
-        """Extract audio from video with strict process cleanup"""
+    async def extract_audio(self, video_path: str, moviepy=False) -> Optional[str]:
+        """Extract audio from video with strict process cleanup. Returns None if there is no sound."""
+        if not os.path.isfile(video_path):
+            raise FileNotFoundError("The video file is missing. Delete this video and upload it again.")
+
+        probe = await asyncio.create_subprocess_exec(
+            "ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", video_path,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL
+        )
+        streams, _ = await probe.communicate()
+        if probe.returncode != 0:
+            raise RuntimeError("Could not read the video file. It may be damaged or not a video.")
+        if b"audio" not in streams:
+            return None
+
         with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tmp_audio:
             audio_path = tmp_audio.name
 
@@ -198,6 +176,9 @@ class VideoPipeline:
                     pass
             raise  # Re-raise to let the worker exit
 
+        if process.returncode != 0:
+            os.unlink(audio_path)
+            raise RuntimeError("Could not read the sound of the video file")
         return audio_path
 
     async def extract_thumbnail(self, video_path: str, thumbnail_path: str):

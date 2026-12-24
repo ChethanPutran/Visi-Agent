@@ -16,7 +16,7 @@ Requirements are never removed; work that does not fit this project stays under 
 2. [x] Catalogue with chunks, and saved jobs ([D02](docs/design/d02-architecture.md), ISS-0018). Versions of a video come with step 7.
 3. [ ] Outbound gate with video policies and a stand-in model ([D02](docs/design/d02-architecture.md), ISS-0025).
 4. [ ] Evaluation set, including questions the video cannot answer (ISS-0019).
-5. [ ] Duplicate detection, R5 ([D03](docs/design/d03-duplicates-and-versions.md)).
+5. [x] Duplicate detection, R5 ([D03](docs/design/d03-duplicates-and-versions.md)).
 6. [ ] Multi-video questions, R8 ([D04](docs/design/d04-questions-and-answers.md), ISS-0013).
 7. [ ] Visual and sound indexing, R9 and R10 ([D05](docs/design/d05-visual-and-sound.md), ISS-0015).
 8. [ ] Look again at frames, with timestamped evidence, R9.

@@ -47,6 +47,7 @@ class VideoMetadata(BaseModel):
     processing_time: Optional[float] = Field(
         None, description="Total processing time in seconds")
     storage_path: str = Field(..., description="Path to stored video")
+    content_hash: Optional[str] = Field(None, description="SHA-256 of the file, to recognise it if uploaded again")
     storage_type: str = Field(
         default="local", description="Storage type: local, s3, etc.")
     tags: List[str] = Field(default_factory=list, description="Video tags")

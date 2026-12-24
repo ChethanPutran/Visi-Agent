@@ -100,7 +100,7 @@ class LocalStorageProvider(StorageProvider):
         """List files in storage"""
         search_path = self._get_full_path(prefix)
         
-        print(f"Listing files in: {search_path}")
+        logger.debug(f"Listing files in: {search_path}")
 
         if not search_path.exists():
             return []

@@ -1,4 +1,5 @@
-"""Splits a video into speech chunks at pauses and picture chunks at scene changes, and fingerprints each.
+"""Splits a video into speech chunks at pauses, picture chunks at scene changes and sound chunks at fixed times,
+and fingerprints each.
 
 Cuts depend on the content, not on fixed times, so footage inserted or removed earlier in a video leaves the later
 chunks as they were. Fingerprints are compared with `distance`, because a re-encoded copy is close but not identical.
@@ -13,7 +14,7 @@ import numpy as np
 from src.shared.contracts.chunks import Chunk, Track
 
 # Raise this when a change here gives different chunks, so that stored ones are made again
-CHUNKER_VERSION = 1
+CHUNKER_VERSION = 2
 
 SAMPLE_RATE = 8000
 SOUND_FRAME_SECONDS = 0.03
@@ -23,6 +24,7 @@ QUIET_SHARE = 0.1
 QUIET_FLOOR = 100.0
 MIN_SPEECH_SECONDS = 5.0
 MAX_SPEECH_SECONDS = 30.0
+SOUND_WINDOW_SECONDS = 5
 
 PICTURES_PER_SECOND = 4
 PICTURE_SIZE = 32
@@ -36,12 +38,15 @@ HASH_SIZE = 8
 
 
 def build_chunks(video_path: str) -> List[Chunk]:
-    """Both tracks of a video. A video without sound has no speech chunks."""
+    """All tracks of a video. A video without sound has only picture chunks."""
     if not Path(video_path).is_file():
         raise FileNotFoundError(f"Video file not found: {video_path}")
     streams = _run("ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", video_path)
-    speech = _speech_chunks(video_path) if b"audio" in streams else []
-    return speech + _picture_chunks(video_path)
+    heard: List[Chunk] = []
+    if b"audio" in streams:
+        samples = _samples(video_path)
+        heard = _speech_chunks(samples) + _sound_chunks(samples)
+    return heard + _picture_chunks(video_path)
 
 
 def distance(first: str, second: str) -> float:
@@ -49,6 +54,34 @@ def distance(first: str, second: str) -> float:
     if len(first) != len(second):
         return 1.0
     return bin(int(first, 16) ^ int(second, 16)).count("1") / (len(first) * 4)
+
+
+# Chosen from re-encoded test videos: matching chunks differed by at most 0.15, unrelated ones by at least 0.36
+SAME_CHUNK_DISTANCE = 0.25
+SAME_CHUNK_SECONDS = 1.0
+# Share of a track's time that must match, both ways round
+COPY_SHARE = 0.9
+# Speech chunks are left out: a re-encode can move a pause cut, and the sound windows cover the same audio
+COMPARED_TRACKS = (Track.PICTURE, Track.SOUND)
+
+
+def looks_like_copy(first: List[Chunk], second: List[Chunk]) -> bool:
+    """True if two videos have the same sound and picture at the same times, give or take re-encoding."""
+    tracks = {c.track for c in first if c.track in COMPARED_TRACKS}
+    if not tracks or tracks != {c.track for c in second if c.track in COMPARED_TRACKS}:
+        return False
+    for track in tracks:
+        one, other = [c for c in first if c.track == track], [c for c in second if c.track == track]
+        if min(_share_found(one, other), _share_found(other, one)) < COPY_SHARE:
+            return False
+    return True
+
+
+def _share_found(chunks: List[Chunk], others: List[Chunk]) -> float:
+    found = sum(c.end - c.start for c in chunks if any(
+        abs(c.start - o.start) <= SAME_CHUNK_SECONDS and abs(c.end - o.end) <= SAME_CHUNK_SECONDS
+        and distance(c.fingerprint, o.fingerprint) <= SAME_CHUNK_DISTANCE for o in others))
+    return found / sum(c.end - c.start for c in chunks)
 
 
 def _run(*command: str) -> bytes:
@@ -77,10 +110,24 @@ def _cut_points(scores: np.ndarray, candidates: List[int], shortest: int, longes
             return cuts + [length]
 
 
-def _speech_chunks(video_path: str) -> List[Chunk]:
+def _samples(video_path: str) -> np.ndarray:
     raw = _run("ffmpeg", "-v", "error", "-i", video_path, "-vn", "-ac", "1", "-ar", str(SAMPLE_RATE),
                "-f", "s16le", "-")
-    samples = np.frombuffer(raw, dtype=np.int16).astype(np.float32)
+    return np.frombuffer(raw, dtype=np.int16).astype(np.float32)
+
+
+def _sound_chunks(samples: np.ndarray) -> List[Chunk]:
+    """Windows at the same times in every video. A tail under half a window joins the one before."""
+    window = SOUND_WINDOW_SECONDS * SAMPLE_RATE
+    if len(samples) < SAMPLE_RATE:
+        return []
+    starts = list(range(0, max(len(samples) - window // 2, 1), window))
+    return [Chunk(track=Track.SOUND, position=position, start=a / SAMPLE_RATE, end=round(b / SAMPLE_RATE, 2),
+                  fingerprint=_sound_fingerprint(samples[a:b]))
+            for position, (a, b) in enumerate(zip(starts, starts[1:] + [len(samples)]))]
+
+
+def _speech_chunks(samples: np.ndarray) -> List[Chunk]:
     step = int(SAMPLE_RATE * SOUND_FRAME_SECONDS)
     count = len(samples) // step
     if count == 0:

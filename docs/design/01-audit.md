@@ -19,7 +19,7 @@ A Flask page (port 5000) calls a FastAPI service (port 8000), which processes vi
 
 **Question flow.** The API loads the video’s own FAISS index, building it from the transcript on first use. It sends the 5 closest segments with the question to Gemini. The excerpts are always attached, because the model was seen answering without searching and inventing content.
 
-**Working:** upload, processing, transcript, summary, single-video questions, saved processing events and chat, library selection.
+**Working:** upload, recognising a video already uploaded, processing, transcript, summary, single-video questions, saved processing events and chat, library selection.
 
 **Not working or missing:**
 

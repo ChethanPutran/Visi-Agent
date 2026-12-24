@@ -10,7 +10,7 @@ Visi-Agent answers natural-language questions about videos. Today it handles one
 
 Work is split into three releases. Release 1 builds the foundation, duplicate detection, multi-video questions, and visual and sound questions. Live video, motion analysis and the live work assistant are future work.
 
-None of the extensions is built yet. Every requirement is kept, and those outside this project are marked as future work. Videos are private by default, and nothing leaves the machine unless the video’s policy allows it.
+Duplicate detection (R5) is built; the other extensions are not. Every requirement is kept, and those outside this project are marked as future work. Videos are private by default, and nothing leaves the machine unless the video’s policy allows it.
 
 ## Requirements and constraints
 
@@ -20,7 +20,7 @@ None of the extensions is built yet. Every requirement is kept, and those outsid
 | R2 | Transcript and summary, with the summary shown as Markdown | Working; Markdown view not checked visually |
 | R3 | Processing history and events survive a page refresh | Working |
 | R4 | Any video in the library can be selected | Working |
-| R5 | Recognise a video that was already uploaded | Release 1 |
+| R5 | Recognise a video that was already uploaded | Working |
 | R6 | Reprocess only the changed parts of an edited video | Release 2 |
 | R7 | Say what changed from an earlier version | Release 2 |
 | R8 | Answer questions across several videos | Release 1 |

@@ -43,7 +43,8 @@ async def upload_video(
         logger.log(logging.DEBUG, f"Uploading video: {file.filename}")
 
         # Upload and get the meta data of the video
-        metadata = await video_service.upload_video(file=file)
+        upload = await video_service.upload_video(file=file)
+        metadata, similar = upload.metadata, upload.similar
 
         logger.log(
             logging.DEBUG, f"Video uploaded successfully: {metadata.id} - {metadata.filename}")
@@ -51,14 +52,17 @@ async def upload_video(
             logging.DEBUG, f"Processing not scheduled for video: {metadata.id} - {metadata.filename}")
         if prcess_immediately:
             # Schedule processing
-            await video_service.add_video_to_queue(metadata.id, enable_vision_analysis=enable_vision_analysis)
+            await video_service.queue_upload(upload, enable_vision_analysis)
 
         # Return response
         return VideoUploadResponse(
             success=True,
             video_id=metadata.id,
             metadata=metadata,
-            message="Video uploaded successfully",
+            message=f"Already uploaded as {metadata.filename}" if upload.duplicate else "Video uploaded successfully",
+            duplicate=upload.duplicate,
+            similar_video_id=similar.id if similar else None,
+            similar_filename=similar.filename if similar else None,
             upload_url=metadata.storage_path,
             upload_time=metadata.upload_time,
         )
@@ -330,16 +334,14 @@ async def upload_videos_batch(
         logger.log(logging.DEBUG,
                    f"Uploading videos... Batch size: {len(files)}")
 
-        meta_datas = await video_service.upload_batch_videos(files=files)
+        uploads = await video_service.upload_batch_videos(files=files)
 
-        for file, meta_data in zip(files, meta_datas):
-            video_id = meta_data.id
-
+        for file, upload in zip(files, uploads):
             # Schedule processing
-            await video_service.add_video_to_queue(video_id, enable_vision_analysis=enable_vision_analysis)
+            await video_service.queue_upload(upload, enable_vision_analysis)
 
             results.append({
-                "video_id": video_id,
+                "video_id": upload.metadata.id,
                 "filename": file.filename,
                 "success": True
             })

@@ -19,7 +19,7 @@ speech only.
 |---|---|
 | Start the API (127.0.0.1:8000) | `.venv/bin/python main.py` |
 | Start the page (127.0.0.1:5000) | `.venv/bin/python frontend/app.py` |
-| Run the working tests | `.venv/bin/python -B -m pytest tests/test_repo tests/test_frontend tests/test_services/api tests/test_services/video/test_delete_video.py tests/test_services/video/test_video_records.py tests/test_services/video/test_saved_jobs.py tests/test_services/queue tests/test_services/video/test_chunk_records.py tests/tests_processing/test_chunker.py` |
+| Run the working tests | `.venv/bin/python -B -m pytest tests/test_repo tests/test_frontend tests/test_services/api tests/test_services/video/test_delete_video.py tests/test_services/video/test_video_records.py tests/test_services/video/test_saved_jobs.py tests/test_services/queue tests/test_services/video/test_chunk_records.py tests/test_services/video/test_duplicates.py tests/test_services/llm tests/tests_processing/test_chunker.py` |
 | Check a commit message | `python3 scripts/check_commit_msg.py --title "fix(api): ..."` |
 
 Needs Python 3.11, `ffmpeg` and an env file (`.env.development`). Older tests do not work (ISS-0019); do not run the
@@ -43,6 +43,7 @@ data/catalogue.db                 one record per video (details, processing stat
 ## 4. Rules that protect the owner
 
 1. **Do not call Gemini without permission.** The key is the owner's. Tests use a stand-in model, never the real one.
+   To run the app without it, set `LLM_MOCK=true`: summaries and answers then quote the transcript.
 2. **Never print, log, copy or commit** env files, keys, video content, transcripts or face data.
 3. **Private by default.** New code must not send video data to any outside service except through the planned outbound
    gate ([D02](docs/design/d02-architecture.md)). Until it exists, add no new outside calls.

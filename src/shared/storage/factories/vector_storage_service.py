@@ -4,6 +4,7 @@ from src.shared.storage.providers.vector.chroma_provider import ChromaVectorProv
 from src.shared.storage.providers.vector.pinecone_provider import PineconeVectorProvider
 from src.shared.storage.providers.vector.faiss_provider import FaissVectorProvider
 from src.shared.logging.logger import get_logger
+from src.shared.model_cache import load_offline_first, model_folder
 
 logger = get_logger(__name__)
 
@@ -25,8 +26,12 @@ class VectorStoreService:
         
         if provider == VectorStoreProviders.FAISS:
             from langchain_huggingface import HuggingFaceEmbeddings
+            embeddings = load_offline_first(lambda offline: HuggingFaceEmbeddings(
+                model_name=settings.CHROMA_EMBEDDING_MODEL,
+                cache_folder=model_folder("huggingface"),
+                model_kwargs={"local_files_only": offline}))
             self._provider = FaissVectorProvider(
-                embedding_model=HuggingFaceEmbeddings(model_name=settings.CHROMA_EMBEDDING_MODEL),
+                embedding_model=embeddings,
                 persist_directory=settings.VECTOR_DB_PATH
             )
         elif provider == VectorStoreProviders.CHROMA:
