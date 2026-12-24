@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from src.shared.config.settings import settings
 from src.shared.logging.logger import get_logger
 from src.shared.storage.factories import QueueService, BlobStorageService, VectorStoreService, CacheService
+from src.shared.storage.repository.catalogue import Catalogue
 from src.shared.storage.repository.video_repository import VideoRepository
 from src.shared.storage.factories.blob_storage_service import BlobStorageService
 from src.shared.storage.factories.vector_storage_service import VectorStoreService
@@ -41,8 +42,10 @@ async def lifespan(app: FastAPI):
 
     video_repo = VideoRepository(storage=storage_service.provider,
                                  vector_store=vector_provider.provider,
-                                 cache=cache_service.provider
+                                 cache=cache_service.provider,
+                                 catalogue=Catalogue(Path(settings.STORAGE_PATH) / "catalogue.db")
                                  )
+    await video_repo.prepare()
     llm_service = LLMService(video_repo, settings.LLM_MODEL)
     video_service = VideoService(video_repo, queue_service.provider, llm_service,
                                  VideoPipeline(llm_service))

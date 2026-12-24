@@ -13,7 +13,8 @@ Requirements are never removed; work that does not fit this project stays under 
 
 ## Release 1: foundation
 1. [x] Deletion fix (done in `b33bea3`, ISS-0001), untrack `data/` and `logs/` (ISS-0006), commit the current fixes.
-2. [ ] Catalogue with chunks, and saved jobs ([D02](docs/design/d02-architecture.md), ISS-0018).
+2. [ ] Catalogue with chunks, and saved jobs ([D02](docs/design/d02-architecture.md), ISS-0018). Video records are done;
+   saved jobs and chunks are next.
 3. [ ] Outbound gate with video policies and a stand-in model ([D02](docs/design/d02-architecture.md), ISS-0025).
 4. [ ] Evaluation set, including questions the video cannot answer (ISS-0019).
 5. [ ] Duplicate detection, R5 ([D03](docs/design/d03-duplicates-and-versions.md)).
