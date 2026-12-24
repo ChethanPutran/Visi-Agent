@@ -17,7 +17,10 @@ A Flask page (port 5000) calls a FastAPI service (port 8000), which processes vi
 | Question answering | Retrieves 5 transcript segments and asks the model | LangChain, FAISS, Gemini |
 | Storage | Video details and status; videos, transcripts, summaries, indexes and chat | SQLite (`data/catalogue.db`) for details and status, local files for the rest, keyed by `video_id` |
 
-**Question flow.** The API loads the video’s own FAISS index, building it from the transcript on first use. It sends the 5 closest segments with the question to Gemini. The excerpts are always attached, because the model was seen answering without searching and inventing content.
+**Privacy.** Each video is Private, Text only or Full, and Private by default. Only the outbound gate lets a call reach
+Gemini, within a daily limit. A Private video gets matching transcript excerpts and no summary.
+
+**Question flow.** The API loads the video’s own FAISS index, building it from the transcript on first use. If the gate allows it, the API sends the 5 closest segments with the question and chat to Gemini. The excerpts are always attached, because the model was seen answering without searching and inventing content.
 
 **Working:** upload, recognising a video already uploaded, processing, transcript, summary, single-video questions, saved processing events and chat, library selection.
 

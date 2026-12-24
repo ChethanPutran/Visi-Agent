@@ -1,6 +1,6 @@
-"""Stands in for VideoAnalyticsAgent when LLM_MOCK is on, so the app can be used without calling Gemini.
+"""Answers without a model, by quoting the transcript. Search over the transcript is local.
 
-It only quotes the transcript. Search over the transcript is local, so that part behaves as it really does.
+Used when nothing may be sent for a video, when the daily limit is used up, and in mock mode.
 """
 from typing import List, Optional
 
@@ -11,10 +11,11 @@ from ..tools import VideoSearchTool
 SUMMARY_CHARACTERS = 600
 
 
-class MockVideoAgent:
-    """Has the same methods as VideoAnalyticsAgent."""
+class LocalAgent:
+    """Has the same methods as VideoAnalyticsAgent. `note` tells the user why the answer is only quotes."""
 
-    def __init__(self) -> None:
+    def __init__(self, note: str) -> None:
+        self.note = note
         self.video_metadata = {"status": "idle"}
         self.search_tool_instance: Optional[VideoSearchTool] = None
 
@@ -24,7 +25,7 @@ class MockVideoAgent:
     async def generate_summary(self, video_id: str, transcript: dict, frames_data: Optional[List[dict]] = None) -> str:
         text = transcript.get("text", "").strip()
         start = text[:SUMMARY_CHARACTERS] + ("..." if len(text) > SUMMARY_CHARACTERS else "")
-        return f"**Mock summary (Gemini was not called).** The transcript begins:\n\n{start or 'No speech.'}"
+        return f"**{self.note}** The transcript begins:\n\n{start or 'No speech.'}"
 
     async def chat(self, question: str, chat_history: List[dict]) -> dict:
         return {"answer": self._answer(question)}
@@ -34,6 +35,5 @@ class MockVideoAgent:
 
     def _answer(self, question: str) -> str:
         if not self.search_tool_instance:
-            return "Mock answer (Gemini was not called). No video is selected."
-        excerpts = self.search_tool_instance.search(question)
-        return f"Mock answer (Gemini was not called). Closest parts of the transcript:\n\n{excerpts}"
+            return f"{self.note} No video is selected."
+        return f"{self.note} Closest parts of the transcript:\n\n{self.search_tool_instance.search(question)}"

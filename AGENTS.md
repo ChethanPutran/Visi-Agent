@@ -32,7 +32,7 @@ main.py, src/main.py              starts the API
 src/services/api_gateway/         FastAPI app, routes, dependencies
 src/services/video_ingestion/     upload, queue, status, deletion
 src/services/video_processing/    ffmpeg audio, Whisper, frames, summary, chunks
-src/services/llm_service/         agent, prompts, search tool, the only Gemini calls
+src/services/llm_service/         agent, prompts, search tool, outbound gate, the only Gemini calls
 src/services/query_services/      ask and chat history; other queries are stubs
 src/shared/                       settings, logging, storage (base interfaces, providers, factories, repository)
 frontend/                         Flask page; static/js/app.js calls the API
@@ -45,8 +45,8 @@ data/catalogue.db                 one record per video (details, processing stat
 1. **Do not call Gemini without permission.** The key is the owner's. Tests use a stand-in model, never the real one.
    To run the app without it, set `LLM_MOCK=true`: summaries and answers then quote the transcript.
 2. **Never print, log, copy or commit** env files, keys, video content, transcripts or face data.
-3. **Private by default.** New code must not send video data to any outside service except through the planned outbound
-   gate ([D02](docs/design/d02-architecture.md)). Until it exists, add no new outside calls.
+3. **Private by default.** New code must not send video data to any outside service except through the outbound gate
+   (`llm_service/app/gate.py`, [D02](docs/design/d02-architecture.md)). Give every model `callbacks=[gate.handler]`.
 4. **Face data never goes to a language model**, a log or git ([D06](docs/design/d06-people-and-entities.md)).
 5. **Requirements are never removed.** Mark what does not fit as Future work in [D01](docs/design/d01-requirements.md).
 6. Ask before deleting data, rewriting git history or stopping processes you did not start.

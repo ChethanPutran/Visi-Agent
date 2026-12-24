@@ -21,8 +21,8 @@ logger = get_logger(__name__)
 
 class VideoAnalyticsAgent:
     search_tool_instance: VideoSearchTool
-    def __init__(self, model: LLMModels = settings.LLM_MODEL):
-        self._init_llm(model)
+    def __init__(self, model: LLMModels = settings.LLM_MODEL, callbacks: Optional[list] = None):
+        self._init_llm(model, callbacks)
         self.str_parser = StrOutputParser()
         
         # Chains (Simplified using LCEL)
@@ -33,10 +33,11 @@ class VideoAnalyticsAgent:
         }
         self.video_metadata = {"status": "idle"}
 
-    def _init_llm(self, model):
+    def _init_llm(self, model, callbacks: Optional[list] = None):
         if model == LLMModels.GEMINI:
             from langchain_google_genai import ChatGoogleGenerativeAI
-            self.llm = ChatGoogleGenerativeAI(model=model, google_api_key=settings.GEMINI_API_KEY)
+            self.llm = ChatGoogleGenerativeAI(model=model, google_api_key=settings.GEMINI_API_KEY,
+                                              callbacks=callbacks)
         else:
             raise ValueError(f"Unsupported model: {model}")
 

@@ -23,6 +23,13 @@
                     <h3><i class="fas fa-cloud-upload-alt"></i> Upload Video</h3>
                     <div class="upload-controls">
                         <input type="file" id="videoFile" accept="video/*" />
+                        <label>Privacy
+                            <select id="uploadPolicy">
+                                <option value="private">Private: nothing is sent</option>
+                                <option value="text">Text only: transcript goes to Gemini</option>
+                                <option value="full">Full: also frames and audio</option>
+                            </select>
+                        </label>
                         <button class="btn-primary" onclick="uploadVideo()">Upload</button>
                     </div>
                 </div>
@@ -32,6 +39,13 @@
                     <div class="id-container">
                         <span id="videoId" class="id-badge"></span>
                     </div>
+                    <label>Privacy
+                        <select id="videoPolicy" onchange="changePolicy()">
+                            <option value="private">Private: nothing is sent</option>
+                            <option value="text">Text only: transcript goes to Gemini</option>
+                            <option value="full">Full: also frames and audio</option>
+                        </select>
+                    </label>
                     <div id="actionSection" class="action-grid">
                         <button id="processBtn" class="btn-primary" onclick="processVideo()">▶ Process</button>
                         <button id="transcriptBtn" class="btn-secondary" onclick="fetchTranscript()" disabled>📝 Transcript</button>

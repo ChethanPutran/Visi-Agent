@@ -22,6 +22,8 @@ async function selectVideo(id) {
     document.getElementById("videoId").textContent = id;
     document.getElementById("videoInfo").classList.remove("hidden");
     
+    showPolicy(id);
+
     // Update Chat Context Header
     const chatTitle = document.querySelector(".header-info h2");
     if (chatTitle) chatTitle.innerText = `Chatting: ${id.slice(0, 8)}...`;
@@ -355,12 +357,38 @@ function renderLibrary() {
         container.appendChild(div);
     });
 }
+async function showPolicy(id) {
+    const select = document.getElementById("videoPolicy");
+    try {
+        const res = await fetch(`${API_BASE}/videos/${id}/metadata`);
+        const data = await res.json();
+        // Another video may have been selected while this one was loading
+        if (res.ok && id === VIDEO_ID) select.value = data.policy;
+    } catch (e) { console.error("Failed to read the privacy setting", e); }
+}
+
+async function changePolicy() {
+    const id = VIDEO_ID;
+    try {
+        const res = await fetch(`${API_BASE}/videos/${id}/policy`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ policy: document.getElementById("videoPolicy").value })
+        });
+        if (!res.ok) throw new Error();
+    } catch (e) {
+        alert("Could not change the privacy setting");
+        showPolicy(id);
+    }
+}
+
 async function uploadVideo() {
     const fileInput = document.getElementById("videoFile");
     if (!fileInput.files.length) return alert("Select a video");
 
     const formData = new FormData();
     formData.append("file", fileInput.files[0]);
+    formData.append("policy", document.getElementById("uploadPolicy")?.value || "private");
 
     try {
         const res = await fetch(`${API_BASE}/videos/upload`, { method: "POST", body: formData });

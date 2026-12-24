@@ -14,6 +14,14 @@ class VideoFormat(str, Enum):
     FLV = "flv"
 
 
+class VideoPolicy(str, Enum):
+    """What may be sent outside this machine for a video."""
+
+    PRIVATE = "private"  # nothing
+    TEXT = "text"  # transcript excerpts and descriptions
+    FULL = "full"  # also selected frames, audio and clips
+
+
 class VideoMetadata(BaseModel):
     """Schema for video metadata"""
     id: str = Field(..., description="Unique video ID")
@@ -47,6 +55,7 @@ class VideoMetadata(BaseModel):
     processing_time: Optional[float] = Field(
         None, description="Total processing time in seconds")
     storage_path: str = Field(..., description="Path to stored video")
+    policy: VideoPolicy = Field(VideoPolicy.PRIVATE, description="What may be sent outside; only the user changes it")
     content_hash: Optional[str] = Field(None, description="SHA-256 of the file, to recognise it if uploaded again")
     storage_type: str = Field(
         default="local", description="Storage type: local, s3, etc.")
