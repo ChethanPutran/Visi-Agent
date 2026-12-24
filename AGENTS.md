@@ -19,7 +19,7 @@ speech only.
 |---|---|
 | Start the API (127.0.0.1:8000) | `.venv/bin/python main.py` |
 | Start the page (127.0.0.1:5000) | `.venv/bin/python frontend/app.py` |
-| Run the working tests | `.venv/bin/python -B -m pytest tests/test_repo tests/test_frontend tests/test_services/api tests/test_services/video/test_delete_video.py` |
+| Run the working tests | `.venv/bin/python -B -m pytest tests/test_repo tests/test_frontend tests/test_services/api tests/test_services/video/test_delete_video.py tests/test_services/video/test_video_records.py tests/test_services/video/test_saved_jobs.py tests/test_services/queue` |
 | Check a commit message | `python3 scripts/check_commit_msg.py --title "fix(api): ..."` |
 
 Needs Python 3.11, `ffmpeg` and an env file (`.env.development`). Older tests do not work (ISS-0019); do not run the
@@ -37,6 +37,7 @@ src/services/query_services/      ask and chat history; other queries are stubs
 src/shared/                       settings, logging, storage (base interfaces, providers, factories, repository)
 frontend/                         Flask page; static/js/app.js calls the API
 data/, logs/                      runtime output; never commit new files here
+data/catalogue.db                 one record per video (details, processing status) and the jobs still to do
 ```
 
 ## 4. Rules that protect the owner

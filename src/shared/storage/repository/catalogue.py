@@ -1,0 +1,153 @@
+"""The catalogue: a SQLite database with one record per video, and the processing jobs still to be done.
+
+Details and processing status are stored as JSON in separate columns, so saving one never overwrites the other.
+"""
+import sqlite3
+from contextlib import closing
+from datetime import datetime
+from pathlib import Path
+from typing import List, NamedTuple, Optional, Tuple
+
+from src.services.video_processing.app.contracts.schemas import VideoProcessingStatus
+from src.shared.contracts.video_metadata import VideoMetadata
+
+SCHEMA_VERSION = 2
+LOCK_TIMEOUT_SECONDS = 10
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS videos (
+    id          TEXT PRIMARY KEY,
+    uploaded_at TEXT NOT NULL,
+    metadata    TEXT NOT NULL,
+    processing  TEXT
+) STRICT;
+CREATE TABLE IF NOT EXISTS jobs (
+    video_id TEXT PRIMARY KEY,
+    vision   INTEGER NOT NULL,
+    state    TEXT NOT NULL CHECK (state IN ('queued', 'running')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    added_at TEXT NOT NULL
+) STRICT;
+"""
+
+
+class Job(NamedTuple):
+    """A job a worker has taken. `attempts` counts this run."""
+
+    vision: bool
+    attempts: int
+
+
+class Catalogue:
+    def __init__(self, database: Path):
+        self._database = database
+        database.parent.mkdir(parents=True, exist_ok=True)
+        with closing(self._connect()) as db, db:
+            version = db.execute("PRAGMA user_version").fetchone()[0]
+            if version > SCHEMA_VERSION:
+                raise RuntimeError(f"{database} was made by a newer version of the app. Update the app to use it.")
+            # Every statement only adds what is missing, so this also upgrades an older database
+            db.executescript(SCHEMA)
+            db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+
+    def _connect(self) -> sqlite3.Connection:
+        # One short connection per operation, so any thread or process can use the catalogue
+        return sqlite3.connect(self._database, timeout=LOCK_TIMEOUT_SECONDS)
+
+    def save_metadata(self, metadata: VideoMetadata) -> None:
+        """Add a video, or replace the details of an existing one."""
+        with closing(self._connect()) as db, db:
+            db.execute(
+                "INSERT INTO videos (id, uploaded_at, metadata) VALUES (?, ?, ?) "
+                "ON CONFLICT (id) DO UPDATE SET uploaded_at = excluded.uploaded_at, metadata = excluded.metadata",
+                (metadata.id, metadata.upload_time.isoformat(), metadata.model_dump_json()))
+
+    def add_if_missing(self, metadata: VideoMetadata, status: Optional[VideoProcessingStatus]) -> bool:
+        """Add a video with its status. Returns False, changing nothing, if it is already recorded."""
+        with closing(self._connect()) as db, db:
+            added = db.execute(
+                "INSERT OR IGNORE INTO videos (id, uploaded_at, metadata, processing) VALUES (?, ?, ?, ?)",
+                (metadata.id, metadata.upload_time.isoformat(), metadata.model_dump_json(),
+                 status.model_dump_json() if status else None))
+            return added.rowcount == 1
+
+    def get_metadata(self, video_id: str) -> Optional[VideoMetadata]:
+        with closing(self._connect()) as db:
+            row = db.execute("SELECT metadata FROM videos WHERE id = ?", (video_id,)).fetchone()
+        return VideoMetadata.model_validate_json(row[0]) if row else None
+
+    def list_metadata(self) -> List[VideoMetadata]:
+        """All videos, newest upload first."""
+        with closing(self._connect()) as db:
+            rows = db.execute("SELECT metadata FROM videos ORDER BY uploaded_at DESC, id").fetchall()
+        return [VideoMetadata.model_validate_json(row[0]) for row in rows]
+
+    def set_status(self, video_id: str, status: Optional[VideoProcessingStatus]) -> None:
+        """Save the processing status. Raises LookupError if the video is not recorded."""
+        with closing(self._connect()) as db, db:
+            changed = db.execute("UPDATE videos SET processing = ? WHERE id = ?",
+                                 (status.model_dump_json() if status else None, video_id))
+            if changed.rowcount == 0:
+                raise LookupError(f"Video {video_id} does not exist; it may have been deleted")
+
+    def get_status(self, video_id: str) -> Optional[VideoProcessingStatus]:
+        with closing(self._connect()) as db:
+            row = db.execute("SELECT processing FROM videos WHERE id = ?", (video_id,)).fetchone()
+        return VideoProcessingStatus.model_validate_json(row[0]) if row and row[0] else None
+
+    def list_unfinished(self) -> List[VideoProcessingStatus]:
+        """Statuses of videos that are queued or being processed."""
+        with closing(self._connect()) as db:
+            rows = db.execute(
+                "SELECT processing FROM videos WHERE json_extract(processing, '$.status') = 'processing' "
+                "OR json_extract(processing, '$.current_stage') = 'queued'").fetchall()
+        return [VideoProcessingStatus.model_validate_json(row[0]) for row in rows]
+
+    def delete(self, video_id: str) -> None:
+        with closing(self._connect()) as db, db:
+            db.execute("DELETE FROM jobs WHERE video_id = ?", (video_id,))
+            db.execute("DELETE FROM videos WHERE id = ?", (video_id,))
+
+    def add_job(self, video_id: str, vision: bool) -> bool:
+        """Queue a video, starting its attempts again. Returns False if it is being processed now."""
+        with closing(self._connect()) as db, db:
+            added = db.execute(
+                "INSERT INTO jobs (video_id, vision, state, added_at) VALUES (?, ?, 'queued', ?) "
+                "ON CONFLICT (video_id) DO UPDATE SET vision = excluded.vision, attempts = 0 WHERE state = 'queued'",
+                (video_id, vision, datetime.now().isoformat()))
+            return added.rowcount == 1
+
+    def claim_job(self, video_id: str) -> Optional[Job]:
+        """Take a queued job. Returns None if there is none, so a repeated queue message does nothing."""
+        with closing(self._connect()) as db, db:
+            row = db.execute(
+                "UPDATE jobs SET state = 'running', attempts = attempts + 1 "
+                "WHERE video_id = ? AND state = 'queued' RETURNING vision, attempts", (video_id,)).fetchone()
+        return Job(bool(row[0]), row[1]) if row else None
+
+    def finish_job(self, video_id: str) -> None:
+        with closing(self._connect()) as db, db:
+            db.execute("DELETE FROM jobs WHERE video_id = ?", (video_id,))
+
+    def has_job(self, video_id: str) -> bool:
+        with closing(self._connect()) as db:
+            return db.execute("SELECT 1 FROM jobs WHERE video_id = ?", (video_id,)).fetchone() is not None
+
+    def queued_jobs(self) -> List[str]:
+        """Video IDs waiting to be processed, oldest first."""
+        with closing(self._connect()) as db:
+            rows = db.execute("SELECT video_id FROM jobs WHERE state = 'queued' ORDER BY added_at").fetchall()
+        return [row[0] for row in rows]
+
+    def recover_jobs(self, max_attempts: int) -> Tuple[List[str], List[str]]:
+        """Deal with jobs that were running when the server stopped.
+
+        Returns the video IDs queued again, and those given up after `max_attempts` runs.
+        """
+        with closing(self._connect()) as db, db:
+            abandoned = db.execute(
+                "DELETE FROM jobs WHERE state = 'running' AND attempts >= ? RETURNING video_id",
+                (max_attempts,)).fetchall()
+            requeued = db.execute(
+                "UPDATE jobs SET state = 'queued' WHERE state = 'running' RETURNING video_id").fetchall()
+        return [row[0] for row in requeued], [row[0] for row in abandoned]

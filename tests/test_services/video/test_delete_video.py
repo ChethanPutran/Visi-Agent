@@ -13,6 +13,7 @@ from src.services.api_gateway.app.routes import video_routes
 from src.services.video_ingestion.app.handlers.video_service import VideoService
 from src.shared.storage.providers.blobs.local_storage import LocalStorageProvider
 from src.shared.storage.providers.cache.local_cache import LocalCache
+from src.shared.storage.repository.catalogue import Catalogue
 from src.shared.storage.repository.video_repository import VideoRepository
 
 VIDEO_A = "52bfd035-d5fb-4b79-b881-cda31d350049"
@@ -49,7 +50,8 @@ def repo(tmp_path):
         path = data / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("x")
-    return VideoRepository(LocalStorageProvider(str(data)), FakeVectorStore(), LocalCache(str(tmp_path)))
+    return VideoRepository(LocalStorageProvider(str(data)), FakeVectorStore(), LocalCache(str(tmp_path)),
+                           Catalogue(tmp_path / "catalogue.db"))
 
 
 @pytest.fixture

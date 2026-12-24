@@ -5,7 +5,7 @@ import tempfile
 import pathlib
 from PIL import Image
 import cv2
-from typing import Dict, Any, List
+from typing import Any, Awaitable, Callable, Dict, List, Optional
 from datetime import datetime
 from typing import Dict,Any, List
 # from sentence_transformers import MultiModalBERT # Or CLIP
@@ -76,20 +76,25 @@ class VideoPipeline:
         return entries
     
 
-    async def process(self, video_path: str, video_id: str, enable_vision_analysis: bool = True, callback=None) -> Dict[str, Any]:
-        """Process video through all stages"""
+    async def process(self, video_path: str, video_id: str, enable_vision_analysis: bool = True, callback=None,
+                      transcript: Optional[Dict[str, Any]] = None, summary: Optional[str] = None,
+                      on_transcript: Optional[Callable[[Dict[str, Any]], Awaitable[None]]] = None,
+                      on_summary: Optional[Callable[[str], Awaitable[None]]] = None) -> Dict[str, Any]:
+        """Process video through all stages.
+
+        A `transcript` or `summary` passed in is used as it is. New ones are handed to
+        `on_transcript` and `on_summary` as soon as they exist, so an interrupted run can reuse them.
+        """
         logger.info(f"Starting pipeline for {video_id}")
 
         audio_path = None
-        error = None
-        result = {}
 
         try:
             # --- STAGE: AUDIO ---
-            if callback:
-                await callback(ProcessingStage.AUDIO_EXTRACTION, 0.1, "Extracting audio...")
-                logger.debug(f"Updating status for {video_id}: {ProcessingStage.AUDIO_EXTRACTION} | Data: 0.1")
-            audio_path = await self.extract_audio(video_path)
+            if transcript is None:
+                if callback:
+                    await callback(ProcessingStage.AUDIO_EXTRACTION, 0.1, "Extracting audio...")
+                audio_path = await self.extract_audio(video_path)
 
             # --- STAGE: START CONCURRENT TASKS ---
             if callback:
@@ -97,17 +102,15 @@ class VideoPipeline:
                 logger.debug(f"Updating status for {video_id}: {ProcessingStage.TRANSCRIPTION} | Data: 0.3")
 
 
-            # Run transcription in thread (since it's likely CPU bound/wrapper)
-            transcript_task = asyncio.to_thread(
-                self.transcriber.transcribe_audio, audio_path)
-
-            # Wait for transcription first
-            transcript = await transcript_task
+            if transcript is None:
+                # Run transcription in thread (since it's likely CPU bound/wrapper)
+                transcript = await asyncio.to_thread(self.transcriber.transcribe_audio, audio_path)
+                if on_transcript:
+                    await on_transcript(transcript)
 
             frames_data = None
             embeddings = None
-            summary = None
-            
+
             if enable_vision_analysis:
                 # Start vision analysis in background
                 frames_task = asyncio.create_task(
@@ -127,18 +130,21 @@ class VideoPipeline:
                     await callback(ProcessingStage.SUMMARIZATION, 0.8, "Generating AI summary...")
                     logger.debug(f"Updating status for {video_id}: {ProcessingStage.SUMMARIZATION} | Data: 0.8")
 
-                try:
-                    summary = await self.generate_summary(video_id, transcript, frames_data)
-                except Exception as e:
-                    # Keep the transcript even if the LLM is unavailable
-                    logger.error(f"Summary generation failed for {video_id}: {e}")
+                if summary is None:
+                    try:
+                        summary = await self.generate_summary(video_id, transcript, frames_data)
+                    except Exception as e:
+                        # Keep the transcript even if the LLM is unavailable
+                        logger.error(f"Summary generation failed for {video_id}: {e}")
+                    if summary and on_summary:
+                        await on_summary(summary)
 
             if callback:
                 await callback(ProcessingStage.COMPLETED, 1.0, "Processing complete!")
                 logger.debug(f"Updating status for {video_id}: {ProcessingStage.COMPLETED} | Data: 1.0")
 
 
-            result = {
+            return {
                 "video_id": video_id,
                 "transcript": transcript,
                 "frames": frames_data,
@@ -149,24 +155,18 @@ class VideoPipeline:
 
         except Exception as e:
             logger.error(f"Pipeline failed for {video_id}: {str(e)}")
-            error = e
             # If you need to update DB on failure:
             if callback:
                 await callback(ProcessingStage.FAILED, 0.0, f"Error: {str(e)}")
-                logger.debug(f"Updating status for {video_id}: {ProcessingStage.FAILED} | Data: 0.0")
+            raise
 
         finally:
-            # Cleanup
+            # No return here: it would swallow the cancellation sent at shutdown
             if audio_path and os.path.exists(audio_path):
                 try:
                     os.unlink(audio_path)
                 except Exception as e:
                     logger.error(f"Failed to delete temp audio: {e}")
-
-            if error:
-                raise error  # Re-raise after cleanup
-
-            return result
 
     async def extract_audio(self, video_path: str, moviepy=False) -> str:
         """Extract audio from video with strict process cleanup"""

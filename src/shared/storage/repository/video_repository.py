@@ -15,33 +15,77 @@ from src.shared.storage.base.base_cache import CacheProvider
 from src.shared.storage.base.base_vector_store import VectorStore, VectorStoreProvider
 from src.shared.contracts.video_metadata import VideoMetadata
 from src.shared.storage.base.base_storage import StorageProvider
+from src.shared.storage.repository.catalogue import Catalogue
 from src.shared.logging.logger import get_logger
 
 logger = get_logger(__name__)
 
+# The first run and two retries. A video that keeps stopping the server must not be retried for ever
+MAX_JOB_ATTEMPTS = 3
+
 
 class VideoRepository:
-    def __init__(self, storage: StorageProvider, vector_store: VectorStoreProvider, cache: CacheProvider):
+    def __init__(self, storage: StorageProvider, vector_store: VectorStoreProvider, cache: CacheProvider,
+                 catalogue: Catalogue):
         self.storage = storage
         self.vector_store = vector_store
         self.cache = cache
+        self.catalogue = catalogue
 
-    async def save_video_metadata(self, metadata: VideoMetadata) -> str:
+    async def prepare(self) -> None:
+        """Bring the catalogue up to date. Call once at startup, before any processing begins.
+
+        Assumes one server process: any job still marked as running was interrupted.
+        """
+        await self._import_old_records()
+        requeued, abandoned = self.catalogue.recover_jobs(MAX_JOB_ATTEMPTS)
+        for video_id in requeued:
+            logger.info(f"Processing of video {video_id} was interrupted; queued again")
+
+        queued = set(self.catalogue.queued_jobs())
+        for status in self.catalogue.list_unfinished():
+            if status.video_id in queued:
+                status.status = VideoStatus.UPLOADED
+                status.current_stage = ProcessingStage.QUEUED
+                status.progress = 0.0
+                status.message = "Queued again after a restart"
+                status.error = None
+            else:
+                status.status = VideoStatus.FAILED
+                status.current_stage = ProcessingStage.FAILED
+                status.message = "Processing was interrupted"
+                status.error = (
+                    f"Processing was interrupted {MAX_JOB_ATTEMPTS} times. Retry it to try again."
+                    if status.video_id in abandoned else "The server stopped before processing finished")
+            self.catalogue.set_status(status.video_id, status)
+
+    async def _import_old_records(self) -> None:
+        """Copy records from the JSON files used before the catalogue. The files are not changed."""
+        for file in await self.storage.list_files("metadata/"):
+            video_id = path.splitext(file["name"])[0]
+            try:
+                metadata = VideoMetadata.model_validate_json(await self._read_text(file["path"]) or "")
+                if not self._is_video_id(video_id) or metadata.id != video_id:
+                    raise ValueError("the file name is not the video's ID")
+            except ValueError as e:
+                logger.error(f"Could not import {file['path']}: {e}")
+                continue
+            if self.catalogue.add_if_missing(metadata, await self._read_old_status(video_id)):
+                logger.info(f"Imported video {video_id} into the catalogue")
+
+    async def _read_old_status(self, video_id: str) -> Optional[VideoProcessingStatus]:
+        data = await self._read_text(f"status/{video_id}.json")
+        if not data:
+            return None
+        try:
+            return VideoProcessingStatus.model_validate_json(data)
+        except ValueError as e:
+            logger.error(f"Ignoring the unreadable status of video {video_id}: {e}")
+            return None
+
+    async def save_video_metadata(self, metadata: VideoMetadata) -> None:
         """Save video metadata"""
-        ext = settings.STORAGE_VIDEO_METADATA_EXT
-        metadata_filename = f"metadata/{metadata.id}{ext}"
-
-        # mode='json' converts datetimes to strings automatically
-        metadata_dict = metadata.model_dump(mode='json')
-
-        # Now json.dumps will work because there are no more datetime objects
-        content = BytesIO(json.dumps(metadata_dict, indent=2).encode('utf-8'))
-
-        await self.storage.save_file(content, metadata_filename)
-
-        await self.set_video_metadata(metadata.id, metadata)
-
-        return metadata_filename
+        self.catalogue.save_metadata(metadata)
 
     async def save_raw_video(self, video_id: str, file_stream: BinaryIO):
         """Handles the actual file persistence"""
@@ -50,37 +94,11 @@ class VideoRepository:
 
     async def get_video_status(self, video_id: str) -> Optional[VideoProcessingStatus]:
         """Get processing status of a video"""
-        data: Optional[str] = await self.cache.get(f"video:{video_id}:status")
-        from_disk = not data
-        if from_disk:
-            data = await self._read_text(f"status/{video_id}.json")
-        if not data:
-            return None
-        try:
-            status = VideoProcessingStatus.model_validate_json(data)
-            logger.info(
-                f"Get Video Status for {video_id}: {status.current_stage}, {status.progress*100:.2f}%")
-            # The queue lives in memory, so a job that is only on disk did not survive a restart
-            unfinished = status.status == "processing" or status.current_stage == "queued"
-            if from_disk and unfinished:
-                status.status = VideoStatus.FAILED
-                status.current_stage = ProcessingStage.FAILED
-                status.message = "Processing was interrupted"
-                status.error = "The server stopped before processing finished"
-            return status
-        except Exception as e:
-            # If the data in Redis is corrupt or double-encoded
-            logger.error(f"Failed to parse status for {video_id}: {e}")
-            return None
+        return self.catalogue.get_status(video_id)
 
-    async def set_video_status(self, video_id: str, status: VideoProcessingStatus):
-        """Set processing status of a video"""
-        await self.cache.set(
-            key=f"video:{video_id}:status",
-            value=status.model_dump_json()
-        )
-        content = BytesIO(status.model_dump_json().encode('utf-8'))
-        await self.storage.save_file(content, f"status/{video_id}.json")
+    async def set_video_status(self, video_id: str, status: VideoProcessingStatus) -> None:
+        """Set processing status of a video. Raises LookupError if the video does not exist."""
+        self.catalogue.set_status(video_id, status)
 
     async def _read_text(self, file_path: str) -> Optional[str]:
         if not await self.storage.file_exists(file_path):
@@ -119,22 +137,9 @@ class VideoRepository:
         )
         return 0
 
-    async def remove_video_status(self, video_id: str):
+    async def remove_video_status(self, video_id: str) -> None:
         """Remove processing status of a video"""
-        await self.cache.delete(f"video:{video_id}:status")
-
-    async def set_video_metadata(self, video_id: str, metadata: VideoMetadata):
-        """Set video metadata"""
-        await self.cache.set(
-            key=f"video:{video_id}:metadata",
-            value=metadata.model_dump_json()
-        )
-
-    async def remove_video_metadata(self, video_id: str):
-        """Remove video metadata"""
-        await self.cache.delete(
-            key=f"video:{video_id}:metadata"
-        )
+        self.catalogue.set_status(video_id, None)
 
     # Video-specific operations
 
@@ -148,63 +153,9 @@ class VideoRepository:
         # Pass the file object directly to the provider - it can handle streaming or in-memory as needed
         return await self.storage.save_file(file.file, video_path)
 
-    async def _get_metadata_from_storage(self, video_id: str) -> Optional[VideoMetadata]:
-        ext = settings.STORAGE_VIDEO_METADATA_EXT
-        metadata_filename = f"metadata/{video_id}{ext}"
-
-        # 1. Check existence first
-        if not await self.storage.file_exists(metadata_filename):
-            return None
-
-        file_obj = await self.storage.get_file(metadata_filename)
-        if not file_obj:
-            return None
-
-        try:
-            # 2. Handle the read - if file_obj is a stream,
-            # some providers require 'await file_obj.read()'
-            content = file_obj.read()
-            if hasattr(content, '__await__'):  # Defensive check for async streams
-                content = await content
-
-            data = json.loads(content.decode('utf-8'))
-
-            # 3. Pydantic will automatically convert the JSON strings
-            # back into datetime objects here.
-            return VideoMetadata(**data)
-
-        except Exception as e:
-            logger.error(f"Error loading metadata for {video_id}: {str(e)}")
-            return None
-        finally:
-            # 4. Ensure cleanup
-            if file_obj and hasattr(file_obj, 'close'):
-                file_obj.close()
-
-    async def _get_metadata_from_cache(self, video_id: str) -> Optional[VideoMetadata]:
-        """Get video metadata from cache"""
-        data: Optional[str] = await self.cache.get(f"video:{video_id}:metadata")
-        if not data:
-            return None
-        return VideoMetadata.model_validate_json(data)
-
     async def get_video_metadata(self, video_id: str) -> Optional[VideoMetadata]:
         """Get video metadata"""
-
-        # 1. Try Cache first
-        cached_data = await self._get_metadata_from_cache(video_id)
-
-        if cached_data:
-            return cached_data
-
-        # 2. Fallback to Storage (Disk/S3)
-        metadata = await self._get_metadata_from_storage(video_id)
-
-        # 3. Populate Cache for next time
-        if metadata:
-            await self.cache.set(f"video:{video_id}:metadata", metadata.model_dump_json())
-
-        return metadata
+        return self.catalogue.get_metadata(video_id)
 
     async def save_transcript(self, video_id: str, transcript_data: Dict[str, Any]) -> str:
         """Save transcript data"""
@@ -243,19 +194,8 @@ class VideoRepository:
         return await self.storage.save_file(content, summary_path)
 
     async def list_videos(self, page, limit, status) -> List[VideoMetadata]:
-        """List all videos in storage"""
-        metadatas = await self.storage.list_files("metadata/")
-
-        logger.debug(f"Found {len(metadatas)} metadata files in storage")
-
-        videos = []
-        for metadata in metadatas:
-            video_id = path.basename(metadata['name']).split('.')[0]
-            metadata_obj = await self.get_video_metadata(video_id)
-
-            if metadata_obj and isinstance(metadata_obj, VideoMetadata):
-                videos.append(metadata_obj)
-        return videos
+        """List all videos, newest first"""
+        return self.catalogue.list_metadata()
 
     async def get_summary(self, video_id: str) -> Optional[str]:
         """Get summary for a video"""
@@ -316,7 +256,7 @@ class VideoRepository:
         """Delete all data belonging to exactly one video.
 
         Returns False if the video does not exist. Raises RuntimeError if some files
-        could not be deleted; the metadata is then kept so the delete can be retried.
+        could not be deleted; the record is then kept so the delete can be retried.
         """
         if not self._is_video_id(video_id):
             return False
@@ -336,9 +276,10 @@ class VideoRepository:
         ]
         paths += [p for p in fixed_paths if await self.storage.file_exists(p)]
 
+        # The old metadata file goes last: while it exists, the video would be imported again
         metadata_path = f"metadata/{video_id}{settings.STORAGE_VIDEO_METADATA_EXT}"
         has_metadata = await self.storage.file_exists(metadata_path)
-        if not paths and not has_metadata:
+        if not paths and not has_metadata and not self.catalogue.get_metadata(video_id):
             return False
 
         await self.vector_store.delete_all(video_id)
@@ -351,6 +292,7 @@ class VideoRepository:
             failed.append(metadata_path)
         if failed:
             raise RuntimeError(f"Could not delete: {', '.join(failed)}")
+        self.catalogue.delete(video_id)
         return True
 
     async def get_storage_info(self) -> Dict[str, Any]:
