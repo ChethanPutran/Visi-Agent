@@ -1,0 +1,42 @@
+# D01: Requirements and scope
+
+Purpose: list every requirement (R1 to R20) and the release it is planned for. Requirements are never removed; those outside this project are marked Future work.
+
+Status: agreed 2026-12-24
+
+## Summary
+
+Visi-Agent answers natural-language questions about videos. Today it handles one video at a time and uses only what is said. This document records that system and the design for sixteen extensions.
+
+Work is split into three releases. Release 1 builds the foundation, duplicate detection, multi-video questions, and visual and sound questions. Live video, motion analysis and the live work assistant are future work.
+
+None of the extensions is built yet. Every requirement is kept, and those outside this project are marked as future work. Videos are private by default, and nothing leaves the machine unless the video’s policy allows it.
+
+## Requirements and constraints
+
+| ID | Requirement | Planned for |
+| --- | --- | --- |
+| R1 | Upload, process and ask questions about a video | Working |
+| R2 | Transcript and summary, with the summary shown as Markdown | Working; Markdown view not checked visually |
+| R3 | Processing history and events survive a page refresh | Working |
+| R4 | Any video in the library can be selected | Working |
+| R5 | Recognise a video that was already uploaded | Release 1 |
+| R6 | Reprocess only the changed parts of an edited video | Release 2 |
+| R7 | Say what changed from an earlier version | Release 2 |
+| R8 | Answer questions across several videos | Release 1 |
+| R9 | Answer visual questions | Release 1 |
+| R10 | Answer questions about tone and sound | Release 1 |
+| R11 | Recreate tables, images and diagrams shown in a video | Release 2 |
+| R12 | Work with live video | Future work |
+| R13 | Find an item shown in a video, such as a dress, online | Release 3 |
+| R14 | Predict how an object, such as a ball, will move | Future work |
+| R15 | Find faults in a performance, such as a foul or poor technique | Future work |
+| R16 | Answer who, what, where, when, why and how about events, naming the source | Release 2 |
+| R17 | Ask questions by voice while watching | Release 2 for push-to-talk; hands-free is future work |
+| R18 | Check whether a person in a video is in a private face database, without sending data to an LLM | Release 3 |
+| R19 | Recognise a place, object or consented person seen in earlier videos | Release 3 |
+| R20 | Watch live work, such as coding, 3D modelling or circuit assembly, and report faults and suggestions | Future work |
+
+**Constraint:** testing must not spend the owner’s Gemini key without permission. Use a stand-in model for automated tests.
+
+**Why some are future work:** R12 and R20 need continuous processing that this machine probably cannot sustain with local vision. R14 and R15 need their own models, camera calibration and labelled footage. The architecture leaves room for all four.

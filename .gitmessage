@@ -1,0 +1,7 @@
+# <type>(<scope>): <summary, imperative, lower case, no period, 100 characters or fewer>
+#
+# Why is this change needed? What does it do? (wrap at about 72)
+#
+# Fixes ISS-NNNN      BREAKING CHANGE: ...
+# Types: feat fix docs refactor perf test build ci chore revert style
+# No AI attribution lines. Rules: AGENTS.md, section 8.

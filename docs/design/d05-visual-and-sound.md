@@ -1,0 +1,71 @@
+# D05: Visual and sound content
+
+Purpose: decide how pictures and sound are indexed, recreated and used to find items online (R9, R10, R11, R13).
+
+Status: design, nothing built yet
+
+## Visual, sound and recreating content
+
+### Visual and sound indexing (R9, R10)
+
+Turn what is seen and heard into timestamped observations once, during processing, and index them beside the transcript. For videos with the Full policy, send Gemini selected frames and audio **chunk by chunk**, never the whole video, and ask for entries like this:
+
+```json
+{"start": 30, "end": 40,
+ "visual": "A presenter points at a chart",
+ "on_screen_text": "Save 58%",
+ "sound": "Upbeat music, one speaker, enthusiastic"}
+```
+
+Working by chunk lets an edited video reuse unchanged results. Group several chunks into one request to save quota. Descriptions cannot foresee every question, so detailed questions look again at the original frames.
+
+For Private and Text only videos, use local tools, run one at a time:
+
+| Need | Tool | Limit |
+| --- | --- | --- |
+| Pick frames | OpenCV scene-change detection | Needs tuning |
+| Describe frames | BLIP or similar | Slow on CPU, basic captions |
+| On-screen text | Tesseract OCR | Needs clear text |
+| Speakers | pyannote.audio | Numbered speakers, not names |
+| Music and sounds | YAMNet or similar | Broad labels |
+| Tone of voice | Speech emotion model | Least reliable |
+
+Save the entries per video, mark them `visual` or `sound`, and retrieve some of each type so speech does not crowd them out. Reprocess existing videos.
+
+### Recreating tables, images and diagrams (R11)
+
+Depends on visual indexing.
+
+1. Find the timestamp through the visual descriptions and on-screen text.
+2. Extract full-resolution frames with ffmpeg and pick the sharpest, most complete one.
+3. Send it, with the nearby transcript, to the model with a format-specific prompt.
+4. Show the result beside the original frame, and cache it.
+
+| Source | Output |
+| --- | --- |
+| Table | Markdown or CSV |
+| Architecture or flowchart | Mermaid diagram |
+| Code | Code block |
+| Equation | LaTeX |
+| Chart | Estimated values, labelled as estimates |
+| Photo or artwork | The original frame |
+
+This needs a `recreate_visual` tool, an exception to the 1–2 sentence answer limit, Markdown rendering for new chat replies, and Mermaid in the frontend. Mark unreadable parts instead of guessing. Use several frames for scrolling tables or diagrams that build up.
+
+## Finding items online (R13)
+
+A user can point to something in a video, such as a dress, and get similar products with links. It depends on visual indexing.
+
+> **User:** I like the dress the woman in red is wearing. Can you find it online?\
+**System:** Here is the frame at 0:42. Is this the one?
+
+1. Identify the person from a description, a user-given label or a click on the frame.
+2. Pick a sharp frame showing the whole item, and ask the user to confirm it.
+3. Detect the item and crop it.
+4. Send the crop to a visual product search service, which is still to be chosen.
+5. Show similar items with links, prices and sources.
+
+- Results are usually similar items. Do not call one an exact match without evidence.
+- Blur, lighting and partial views weaken results.
+- Searching a text description is easier to build but much less accurate.
+- **Privacy:** send only the cropped item, never the face, so the search cannot identify the wearer.

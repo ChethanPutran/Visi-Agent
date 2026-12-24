@@ -1,0 +1,26 @@
+# Security
+
+Visi-Agent is in early development. Only the latest commit on `main` receives fixes.
+
+## Reporting a problem
+
+Do not open a public issue. Use **Report a vulnerability** on the repository's Security tab on GitHub. Say what happens,
+how to reproduce it and which commit you used. Do not include real videos, transcripts or keys.
+
+## Known limits
+
+Run it only on your own machine. Do not expose ports 8000 or 5000 to a network.
+
+- **There is no login.** `REQUIRE_AUTH` and `RATE_LIMIT_ENABLED` currently have no effect (ISS-0007).
+- **Stored files are readable** by anyone who can reach the API, including transcripts and chat (ISS-0008).
+- **The default host is every network interface** unless `APP_HOST=127.0.0.1` is set (ISS-0009).
+- **Uploads are barely checked** and have no size limit (ISS-0012).
+- **Transcript text is sent to Google Gemini** for every summary and question. The per-video privacy setting is designed
+  but not built ([D02](docs/design/d02-architecture.md)).
+
+Details are in [`docs/design/ISSUES.md`](docs/design/ISSUES.md).
+
+## Secrets
+
+Keep keys in `.env.development`, which git ignores. If a key is ever committed or shared, replace it at once; removing it
+from git history is not enough.
