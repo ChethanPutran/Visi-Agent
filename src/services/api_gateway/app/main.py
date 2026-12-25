@@ -13,6 +13,8 @@ from src.shared.logging.logger import get_logger
 from src.shared.storage.factories import QueueService, BlobStorageService, VectorStoreService, CacheService
 from src.shared.storage.repository.catalogue import Catalogue
 from src.shared.storage.repository.video_repository import VideoRepository
+from src.shared.storage.base.base_vector_store import VectorStoreProvider
+from src.shared.storage.providers.vector.lazy_embeddings import LazyEmbeddings
 from src.shared.storage.factories.blob_storage_service import BlobStorageService
 from src.shared.storage.factories.vector_storage_service import VectorStoreService
 from src.services.query_services.app.handlers.query_service import QueryService
@@ -31,6 +33,17 @@ from src.services.api_gateway.app.routes import (
 )
 
 logger = get_logger(__name__)
+
+
+async def _load_search_model(provider: VectorStoreProvider) -> None:
+    model = getattr(provider, "embedding_model", None)
+    if not isinstance(model, LazyEmbeddings):
+        return
+    try:
+        await asyncio.to_thread(model.model)
+        logger.info("Search model loaded")
+    except Exception as e:
+        logger.error(f"Could not load the search model; the first question will try again: {e}")
 
 
 @asynccontextmanager
@@ -69,6 +82,9 @@ async def lifespan(app: FastAPI):
     await video_service.start(num_workers=1) # GPU safe = 1 worker
 
 
+    # Load the search model while already serving; a question asked before it is ready waits for it
+    warm_up = asyncio.create_task(_load_search_model(vector_provider.provider))
+
     logger.info("API gateway started")
 
     yield  # The app runs here
@@ -78,6 +94,7 @@ async def lifespan(app: FastAPI):
     
     # End the worker loops
     await video_service.end()
+    await warm_up
     
     # Close connections
     await app.state.cache_service.close()

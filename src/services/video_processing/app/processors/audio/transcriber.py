@@ -1,15 +1,15 @@
 """
 Audio transcription using Whisper
 """
-from typing_extensions import Self
+from typing import TYPE_CHECKING, Any, Dict
 
-import torch
-import whisper
 from src.shared.config.settings import settings
 from src.shared.logging.logger import get_logger
 from src.shared.model_cache import model_folder
-from typing import Any, Dict
 import threading
+
+if TYPE_CHECKING:  # torch and whisper take seconds to import, so only transcribing does
+    import whisper
 
 logger = get_logger(__name__)
 
@@ -35,11 +35,14 @@ class Transcriber:
             cls._instance = super(Transcriber, cls).__new__(cls)
         return cls._instance
 
-    def get_model(self) -> whisper.Whisper:
+    def get_model(self) -> "whisper.Whisper":
         """Load and return the Whisper model, ensuring it's only loaded once"""
         if self._model is None:
             with self._model_lock:
                 if self._model is None:
+                    import torch
+                    import whisper
+
                     device = "cuda" if torch.cuda.is_available() else "cpu"
                     logger.info(f"Loading Whisper model on {device}")
 
@@ -53,6 +56,8 @@ class Transcriber:
     def transcribe_audio(self, video_path: str) -> Dict[str, Any]:
         """Transcribe audio from video"""
         try:
+            import torch
+
             model = self.get_model()
 
             fp16 = torch.cuda.is_available()

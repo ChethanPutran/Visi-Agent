@@ -1,5 +1,1 @@
-from .chroma_provider import ChromaVectorProvider
-from .pinecone_provider import PineconeVectorProvider
-from .faiss_provider import FaissVectorProvider
-
-__all__ = ["ChromaVectorProvider", "PineconeVectorProvider", "FaissVectorProvider"]
+"""Each provider is imported from its own module, so that only the chosen one loads its library."""

@@ -8,9 +8,6 @@ from pathlib import Path
 from ...base.base_storage import StorageProvider
 from src.shared.logging.logger import get_logger
 from src.shared.config.settings import settings
-from langchain_chroma import Chroma
-from langchain_community.vectorstores import VectorStore
-from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 logger = get_logger(__name__)
 
