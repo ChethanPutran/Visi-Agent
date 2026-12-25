@@ -134,3 +134,14 @@ def test_an_unreadable_reply_is_asked_again_in_halves_and_only_once(
         asyncio.run(service(repo).describe_frames(VIDEO_A, clip))
     # both frames, then the first half: its failure ends it
     assert [sum(part.get("type") == "image_url" for part in call) for call in sent] == [2, 1]
+
+
+def test_a_frame_left_out_of_the_reply_is_asked_for_once_more(
+        repo: VideoRepository, sent: list, clip: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys.modules[__name__], "REPLY", ONE)  # only ever describes the first frame it is shown
+    repo.catalogue.set_policy(VIDEO_A, VideoPolicy.FULL)
+
+    described = asyncio.run(service(repo).describe_frames(VIDEO_A, clip))
+
+    assert [sum(part.get("type") == "image_url" for part in call) for call in sent] == [2, 1]
+    assert len(described) == 2 and described[0]["start"] < described[1]["start"]
