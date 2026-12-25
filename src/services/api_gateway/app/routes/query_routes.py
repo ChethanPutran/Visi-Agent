@@ -1,6 +1,5 @@
-from fastapi import APIRouter, HTTPException, Depends, Request
+from fastapi import APIRouter, HTTPException, Depends
 from typing import Any, Dict, List
-from fastapi.templating import Jinja2Templates
 
 from src.services.query_services.app.contracts.query_schemas import (
     VideoQueryRequest,
@@ -18,18 +17,8 @@ from src.services.query_services.app.handlers.query_service import QueryService
 from src.services.api_gateway.app.dependencies.services import get_query_service
 from src.shared.logging.logger import get_logger
 
-templates = Jinja2Templates(directory="src/backend/api/templates")
-
 logger = get_logger(__name__)
 router = APIRouter()
-
-
-@router.get("/")
-async def home(request: Request):
-    return templates.TemplateResponse(
-        "query.html",
-        {"request": request}
-    )
 
 
 @router.get("/history/{video_id}")
