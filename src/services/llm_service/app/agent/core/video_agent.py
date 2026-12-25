@@ -131,14 +131,18 @@ class VideoAnalyticsAgent:
             # because the model cannot be relied on to call the search tool by itself.
             earlier = [m for m in chat_history[:-1] if m["role"] != "system"]
             found = self.search_tool_instance.excerpts(question, citing.EXCERPTS if cite else EXCERPTS)
-            excerpts = citing.number(found) if cite else self.search_tool_instance.format(found)
+            if cite:  # the model cites single lines, so that each claim gets the time of its own
+                lines = self.search_tool_instance.excerpts(question, citing.EXCERPTS, each_line=True)
+                excerpts = citing.number(lines)
+            else:
+                excerpts = self.search_tool_instance.format(found)
             if record:  # made by comparing the versions, so the model need not guess what changed
                 excerpts = f"{record}\n\nFrom the current video:\n{excerpts}"
             asked = f"{question}\n\n{citing.INSTRUCTION}" if cite else question
             current = {"role": "user", "content": f"Excerpts from the video:\n{excerpts}\n\nQuestion: {asked}"}
             res = await self.agent_executor.ainvoke({"messages": earlier + [current]}) # type: ignore
             answer = res["messages"][-1].text
-            return {"answer": citing.label(answer, found) if cite else answer, "sources": found}
+            return {"answer": citing.label(answer, lines) if cite else answer, "sources": found}
         except Exception as e:
             logger.error(f"Chat execution failed: {e}")
             return {"error": str(e)}

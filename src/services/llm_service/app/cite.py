@@ -13,6 +13,8 @@ of the excerpt that states it, such as [2]. If it is not stated but follows from
 "not stated in the video". Name a person only if the video names them. Give a purpose or cause only if the video
 states one, and do not assign blame. Never write a time or a source yourself. This replaces any limit on length."""
 UNSOURCED = "(no source given)"
+# A line saying that something is missing has no source to give
+SAYS_NOTHING = re.compile(r"\b(not (stated|named|mentioned|shown|said|specified)|(do|does) not (say|show|state))\b", re.I)
 CITED = re.compile(r"\[(inferred )?(\d+(?:\s*,\s*\d+)*)\]", re.IGNORECASE)
 
 
@@ -28,7 +30,9 @@ def _kind(text: str) -> str:
 
 
 def number(found: List[Dict[str, Any]], names: Optional[Dict[str, str]] = None) -> str:
-    """The excerpts as the model reads them. `names` are the videos, when there are several."""
+    """The lines as the model reads them, each on its own so that it has its own time. `names` are the videos,
+    when there are several.
+    """
     return "\n---\n".join(
         f"[{n}] ({_kind(e['text'])}{', ' + names[e['video_id']] if names else ''}) {e['text']}"
         for n, e in enumerate(found, 1))
@@ -52,7 +56,7 @@ def label(answer: str, found: List[Dict[str, Any]], names: Optional[Dict[str, st
     for line in answer.splitlines():
         labelled, cited = CITED.subn(source, line.rstrip())
         claim = labelled.strip()
-        if claim and not claim.endswith(":") and "not stated" not in claim.lower():
+        if claim and not claim.endswith(":") and not SAYS_NOTHING.search(claim):
             if not cited or not re.search(r"\((?:inferred from: )?[^()]*\d:\d\d", labelled):
                 labelled = f"{labelled.rstrip()} {UNSOURCED}"
         lines.append(labelled)
