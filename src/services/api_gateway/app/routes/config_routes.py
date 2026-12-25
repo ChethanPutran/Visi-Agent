@@ -16,7 +16,7 @@ async def get_config():
         "environment": settings.APP_ENV,
         "debug": settings.DEBUG,
         "openai_available": settings.openai_available,
-        "storage_type": settings.STORAGE_TYPE,
+        "storage_type": settings.STORAGE_PROVIDER,
         "vector_db_type": settings.VECTOR_DB_TYPE
     }
 

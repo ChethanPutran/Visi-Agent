@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import json
+import re
 from typing import Dict, Any, Optional, List, Tuple
 from collections import Counter
 from dataclasses import dataclass
@@ -11,6 +12,7 @@ from src.services.llm_service.app.agent.core.local_agent import LocalAgent
 from src.services.llm_service.app.agent.tools.video_search import rank_across, search_across
 from src.services.llm_service.app import judge as judging
 from src.services.llm_service.app import second_look, vision
+from src.services.video_processing.app.processors import versions
 from src.services.llm_service.app.gate import OutboundGate, Usage
 from src.services.llm_service.app.models import answer_model_name, chat_model, vision_model_name
 from src.services.llm_service.app import models
@@ -20,6 +22,7 @@ from src.shared.storage.repository import VideoRepository, ChatRepository
 from src.shared.contracts.video_metadata import VideoMetadata
 from src.services.video_processing.app.processors.vision.scenes import scenes
 from src.shared.logging.logger import get_logger
+from src.shared.storage.repository.video_repository import NothingSaid
 
 logger = get_logger(__name__)
 
@@ -31,6 +34,11 @@ class UnknownVideo(Exception):
 
 class CannotLook(Exception):
     """The frames may not or cannot be looked at. The message says why."""
+
+
+# A question about what differs from the version before, rather than about something changing in the video
+ABOUT_CHANGES = re.compile(r"\b(changed|changes|differen(t|ce|ces)|edit(ed|s)?|new version|old version|previous version|"
+                           r"earlier version|updated)\b", re.IGNORECASE)
 
 
 class NothingToSearch(Exception):
@@ -95,7 +103,7 @@ class LLMService:
             return f"Daily limit of {self.gate.daily_limit} model calls reached, so nothing was sent."
         return None
 
-    async def _answer_locally(self, video_id: str, question: str, note: str) -> Dict[str, Any]:
+    async def _answer_locally(self, video_id: str, question: str, note: str, record: str = "") -> Dict[str, Any]:
         transcript = await self.video_repo.get_transcript(video_id)
         if not transcript:
             return {"success": False, "error": f"Video {video_id} has not been processed yet"}
@@ -104,7 +112,7 @@ class LLMService:
                 await self.video_repo.index_transcript(video_id, transcript)
             agent = LocalAgent(note)
             agent.load_video(await self.video_repo.get_vector_store(video_id))
-            return await agent.chat(question, [])
+            return await agent.chat(question, [], record)
         except Exception as e:
             logger.error(f"Could not search video {video_id}: {e}")
             return {"success": False, "error": str(e)}
@@ -222,10 +230,12 @@ class LLMService:
             return {"success": False, "error": "Select a video to ask about"}
         if reply := small_talk.reply_to(question):
             return {"success": True, "answer": reply}
+        await self._require_searchable(video_id)
 
+        record = await self._change_record(video_id, question)
         note = self._why_local(video_id)
         if note:
-            return self._from_video(await self._answer_locally(video_id, question, note), video_id)
+            return self._from_video(await self._answer_locally(video_id, question, note, record), video_id)
 
         if video_id not in self.sessions:
             load_result = await self.load_video(video_id)
@@ -234,18 +244,39 @@ class LLMService:
                     "success": False,
                     "error": f"Video {video_id} not loaded: {load_result.get('error', 'Unknown error')}"
                 }
-        if settings.ROUTE_MESSAGES:
+        if settings.ROUTE_MESSAGES and not record:
             with self.gate.sending(video_id, "question and chat"):
                 reply = await self.sessions[video_id].agent.reply_without_videos(question, chat_history)
             if reply:
                 return {"success": True, "answer": reply}
         with self.gate.sending(video_id, "transcript excerpts, question and chat"):
-            response = await self.sessions[video_id].agent.chat(question, chat_history)
+            response = await self.sessions[video_id].agent.chat(question, chat_history, record)
 
         # The limit can run out part way through, since one question may take several calls
         if response.get("error") and (note := self._why_local(video_id)):
-            response = await self._answer_locally(video_id, question, note)
+            response = await self._answer_locally(video_id, question, note, record)
         return self._from_video(response, video_id)
+
+    async def _require_searchable(self, video_id: str) -> None:
+        """Say why a video cannot be asked about, rather than failing part way through."""
+        if not await self.video_repo.get_video_metadata(video_id):
+            raise UnknownVideo("Video not found")
+        if await self.video_repo.vector_store_exists(video_id):
+            return
+        transcript = await self.video_repo.get_transcript(video_id)
+        if transcript is None:
+            raise NothingToSearch("This video has not been processed yet. Process it and ask again.")
+        try:
+            await self.video_repo.index_transcript(video_id, transcript)
+        except NothingSaid:
+            raise NothingToSearch("Nothing was said, shown or heard in this video, so there is nothing to answer from.")
+
+    async def _change_record(self, video_id: str, question: str) -> str:
+        """What differs from the version before, for a question that asks. Empty otherwise."""
+        if not ABOUT_CHANGES.search(question):
+            return ""
+        found = await self.video_repo.get_changes(video_id)
+        return versions.as_text(found["changes"], found["since_version"]) if found else ""
 
     @staticmethod
     def _from_video(response: Dict[str, Any], video_id: str) -> Dict[str, Any]:

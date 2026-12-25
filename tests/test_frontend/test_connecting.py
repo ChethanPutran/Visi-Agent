@@ -53,4 +53,4 @@ def test_the_page_is_covered_until_the_backend_answers(shown: dict) -> None:
     assert shown["tries"] == 17
     assert shown["before"] == [True, False] and shown["late"] == [True, True]  # the hint comes after a while
     assert shown["after"] is False
-    assert shown["asked"] == ["health/health", "health/health", "videos/list"]  # nothing is loaded before
+    assert shown["asked"] == ["health/health", "health/health", "videos/list?limit=100&page=1"]  # nothing is loaded before

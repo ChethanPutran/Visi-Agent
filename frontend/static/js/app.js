@@ -361,6 +361,10 @@ async function showDetails(id) {
         ...section(`Summary`, null, data.summary ? [[data.summary]] : [], "No summary is saved."),
         ...section(`Frames described: ${data.scenes.length}`, ["From", "To", "What is shown"],
             data.scenes.map(s => [seconds(s.start), seconds(s.end), s.description]), "None."),
+        ...(data.changes ? section(`Changes since version ${data.changes.since_version}: ${data.changes.changes.length}`,
+            ["From", "To", "What", "Before", "After"], data.changes.changes.map(c =>
+                [seconds(c.start), seconds(c.end), `${c.track} ${c.type}`, c.before, c.after]),
+            "Nothing said or shown differs.") : []),
         ...section(`Sounds heard: ${(data.sounds || []).length}`, ["From", "To", "Sounds"],
             (data.sounds || []).map(s => [seconds(s.start), seconds(s.end), s.sounds.join(", ")]),
             "Only speech, or nothing the model could name."),
@@ -397,9 +401,14 @@ function showStatusCounts() {
 
 async function listVideos() {
     try {
-        const res = await fetch(`${API_BASE}/videos/list`);
-        const data = await res.json();
-        ALL_VIDEOS = data.videos || [];
+        const videos = [];
+        for (let page = 1, more = true; more; page++) {
+            const res = await fetch(`${API_BASE}/videos/list?limit=100&page=${page}`);
+            const data = await res.json();
+            videos.push(...(data.videos || []));
+            more = Boolean(data.has_more);
+        }
+        ALL_VIDEOS = videos;
         renderLibrary();
     } catch (e) { console.error("Failed to list videos", e); }
 }

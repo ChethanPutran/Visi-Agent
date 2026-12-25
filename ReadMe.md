@@ -33,9 +33,6 @@ source .venv/bin/activate
 pip install torch --index-url https://download.pytorch.org/whl/cpu
 
 pip install -e ".[test]"
-# Needed too, and not yet listed in pyproject.toml (ISS-0020)
-pip install torch pydantic-settings transformers pillow psutil python-multipart aiofiles boto3 jinja2 \
-    faiss-cpu sentence-transformers python-dotenv
 ```
 
 Put your settings in `.env.development`. Never commit this file.
@@ -53,6 +50,15 @@ GEMINI_DAILY_LIMIT=50
 
 Gemini is used unless you choose something else in the Settings tab or with `ANSWER_MODEL=provider:model`, for example
 `airouter:alibaba/qwen3.7-flash`. The first run downloads the speech and search models into `data/models/`.
+
+### With Docker
+
+The image holds the API only; run the page on your machine. There is no login, so publish the port to this machine only.
+
+```bash
+docker build -t visi-agent .
+docker run --rm -p 127.0.0.1:8000:8000 -v "$PWD/data:/app/data" --env-file .env.development visi-agent
+```
 
 ## Run
 
