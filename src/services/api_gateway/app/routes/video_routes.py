@@ -8,6 +8,7 @@ import logging
 from src.services.api_gateway.app.schemas.video_schemas import VideoListResponse, VideoStatus
 from src.services.video_ingestion.app.contracts.schemas import VideoUploadResponse, BatchUploadResponse
 from src.services.video_processing.app.contracts.schemas import ProcessingStage, ProcessingStageInfo, VideoProcessingStatus
+from src.services.video_processing.app.contracts.schemas import VideoDetails
 from src.shared.contracts.video_metadata import VideoMetadata, VideoPolicy
 from src.shared.logging.logger import get_logger
 from src.services.video_ingestion.app.handlers.video_service import VideoService
@@ -72,6 +73,15 @@ async def upload_video(
     except Exception as e:
         logger.error(f"Error uploading video: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/{video_id}/details", response_model=VideoDetails)
+async def get_video_details(video_id: str, video_service: VideoService = Depends(get_video_service)):
+    """Everything saved about a video and its latest processing run"""
+    details = await video_service.get_video_details(video_id)
+    if not details:
+        raise HTTPException(status_code=404, detail="Video not found")
+    return details
 
 
 @router.get("/{video_id}/status", response_model=VideoProcessingStatus)
@@ -270,9 +280,13 @@ async def get_video_summary(
         if not summary:
             metadata = await video_service.get_video_metadata(video_id)
             private = metadata and metadata.policy == VideoPolicy.PRIVATE
-            raise HTTPException(status_code=404, detail=(
-                "This video is private, so it has no summary. Change its privacy setting to get one."
-                if private else "Summary not found"))
+            reason = "Summary not found"
+            if private:
+                reason = "This video is private, so it has no summary. Change its privacy setting to get one."
+            elif video_service.calls_left() == 0:
+                reason = ("The daily limit of model calls is used up, so there is no summary yet. Try again tomorrow, "
+                          "or raise the limit in the Settings tab.")
+            raise HTTPException(status_code=404, detail=reason)
 
         return {
             "video_id": video_id,

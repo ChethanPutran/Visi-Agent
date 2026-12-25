@@ -4,6 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_serializer
 from typing import Optional, List, Dict, Any
 from datetime import datetime
 from enum import Enum
+from src.shared.contracts.model_call import ModelCall
 from src.shared.contracts.video_metadata import VideoFormat
 from src.services.api_gateway.app.schemas.video_schemas import VideoStatus
 
@@ -75,6 +76,8 @@ class VideoProcessingStatus(BaseModel):
         default_factory=list, description="Stage information")
     message: Optional[str] = Field(None, description="Status message")
     error: Optional[str] = Field(None, description="Error message if failed")
+    calls: Optional[List[ModelCall]] = Field(
+        None, description="Model calls of this run; None if it ran before they were recorded")
     created_at: datetime = Field(
         default_factory=datetime.utcnow, description="Status timestamp")
     updated_at: datetime = Field(
@@ -103,3 +106,27 @@ class BatchVideoRequest(BaseModel):
         default=None,
         description="Processing options for all videos"
     )
+
+
+class SceneDescription(BaseModel):
+    start: float
+    end: float
+    description: str
+
+
+class VideoDetails(BaseModel):
+    """Everything saved about a video and its latest processing run"""
+    video_id: str
+    name: str
+    policy: str
+    file_size: int
+    duration: Optional[float] = None
+    width: Optional[int] = None
+    height: Optional[int] = None
+    fps: Optional[float] = None
+    uploaded_at: datetime
+    status: Optional[VideoProcessingStatus] = None
+    transcript: List[Dict[str, Any]] = []  # start, end, text
+    scenes: List[SceneDescription] = []
+    summary: Optional[str] = None
+    chunks: Dict[str, int] = {}  # speech, sound and picture

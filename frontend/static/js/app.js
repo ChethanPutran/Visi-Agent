@@ -34,7 +34,7 @@ async function selectVideo(id) {
         const res = await fetch(`${API_BASE}/videos/${id}/status`);
         const data = await res.json();
         renderStatus(data);
-        updateButtons(data.status);
+        updateButtons(data.current_stage === "queued" ? "queued" : data.status);
     } catch (e) {
         console.log("No status yet.");
         updateButtons("uploaded"); 
@@ -84,7 +84,7 @@ async function loadChatHistory(videoId) {
 
 /**
  * Logic-driven button states:
- * - "Process": Enabled ONLY if the video isn't already processing or finished.
+ * - "Process": Enabled unless the video is being processed or waiting. It reads "Reprocess" once processed.
  * - "Transcript/Summary": Enabled ONLY if the video is finished.
  */
 function updateButtons(status) {
@@ -96,8 +96,9 @@ function updateButtons(status) {
     const isDone = (status === "processed" || status === "failed");
     const hasFailed = (status === "failed");
 
-    // Enable Process button ONLY if it's not currently working and not already done
-    processBtn.disabled = (isProcessing || status === "processed");
+    // Enable Process button ONLY if it's not currently working
+    processBtn.disabled = isProcessing;
+    processBtn.dataset.again = status === "processed" ? "yes" : "";
 
     // Enable analysis buttons only when finished
     transcriptBtn.disabled = !isDone;
@@ -109,7 +110,7 @@ function updateButtons(status) {
     } else if (hasFailed) {
         processBtn.innerHTML = `↻ Retry Processing`;
     } else if (isDone) {
-        processBtn.innerHTML = `<i class="fas fa-check"></i> Processed`;
+        processBtn.innerHTML = `↻ Reprocess`;
     } else {
         processBtn.innerHTML = `▶ Process Video`;
     }
@@ -120,6 +121,9 @@ function updateButtons(status) {
  */
 async function processVideo() {
     if (!VIDEO_ID) return;
+    if (document.getElementById("processBtn").dataset.again && !confirm(
+        "Process this video again? It is transcribed again on this machine. Unless it is Private, this can use " +
+        "model calls: for the summary, and for reading frames if it is Full.")) return;
 
     // UI Feedback: Disable immediately to prevent double-clicks
     updateButtons("processing");
@@ -149,7 +153,7 @@ function watchStatus(id) {
         if (res.ok) {
             const data = await res.json();
             renderStatus(data);
-            if (id === VIDEO_ID) updateButtons(data.status);
+            if (id === VIDEO_ID) updateButtons(data.current_stage === "queued" ? "queued" : data.status);
             if (!["processed", "failed"].includes(data.status)) return;
         }
         clearInterval(poller);
@@ -219,8 +223,12 @@ function renderStatus(data) {
             <ul class="event-log"></ul>
             <div class="status-footer">
                 <div class="meta-item"><span>ID: ${data.video_id.slice(0, 8)}...</span></div>
+                <div class="meta-item call-count"></div>
+                <button class="btn-small">Details</button>
             </div>
         `;
+        card.onclick = () => showDetails(data.video_id);
+        card.title = "Show details";
     }
 
     // 3. Update only the parts that change (The "Patch")
@@ -238,6 +246,9 @@ function renderStatus(data) {
     const circle = card.querySelector('.circle');
     circle.setAttribute('stroke-dasharray', `${percent}, 100`);
     card.querySelector('.percentage').textContent = `${percent}%`;
+
+    card.querySelector('.call-count').textContent = data.calls
+        ? `Model calls: ${data.calls.filter(c => !c.error?.startsWith("Not sent")).length}` : "Model calls: not recorded";
 
     // Processing history
     card.querySelector('.event-log').replaceChildren(...(data.stages || []).map(event => {
@@ -261,6 +272,92 @@ function renderStatus(data) {
     card.dataset.order = `${data.status === "processing" ? 1 : 0} ${data.updated_at}`;
     placeCard(card, list || document.getElementById("statusList"));
     showStatusCounts();
+    if (data.video_id === DETAILS_ID && active) showDetails(data.video_id); // keep an open window current
+}
+
+// --- Details of one processing run ---
+let DETAILS_ID = null;
+
+function closeDetails() {
+    DETAILS_ID = null;
+    document.getElementById("details").classList.add("hidden");
+}
+
+const made = (tag, text) => {
+    const node = document.createElement(tag);
+    if (text !== undefined) node.textContent = text;
+    return node;
+};
+
+/** A heading and a table, or a line saying there is nothing. Everything is set as text. */
+function section(title, headings, rows, none) {
+    if (!rows.length) return [made("h4", title), made("p", none)];
+    const table = made("table");
+    table.className = "eval-table";
+    for (const [cells, tag] of [...(headings ? [[headings, "th"]] : []), ...rows.map(r => [r, "td"])]) {
+        const line = made("tr");
+        line.append(...cells.map(cell => made(tag, String(cell ?? ""))));
+        table.append(line);
+    }
+    return [made("h4", title), table];
+}
+
+async function showDetails(id) {
+    DETAILS_ID = id;
+    const panel = document.getElementById("details");
+    const body = document.getElementById("detailsBody");
+    const opening = panel.classList.contains("hidden");
+    panel.classList.remove("hidden");
+    if (opening) body.replaceChildren(made("p", "Loading..."));
+
+    let data;
+    try {
+        const res = await fetch(`${API_BASE}/videos/${id}/details`);
+        data = await res.json();
+        if (!res.ok) throw new Error(data.detail === "Not Found" ? "Restart the backend to see details." : data.detail);
+    } catch (e) {
+        return body.replaceChildren(made("p", e.message || "Could not load the details."));
+    }
+    if (DETAILS_ID !== id) return; // closed, or another was opened, while this loaded
+
+    const time = value => value ? new Date(value).toLocaleTimeString() : "";
+    const seconds = value => value == null ? "" : `${value.toFixed(1)} s`;
+    const status = data.status || { stages: [], calls: null };
+    const stages = status.stages || [];
+    const took = (stage, i) => stages[i + 1]
+        ? seconds((new Date(stages[i + 1].start_time) - new Date(stage.start_time)) / 1000) : "";
+    const calls = status.calls || [];
+    const sent = calls.filter(c => !c.error?.startsWith("Not sent"));
+    const total = key => sent.reduce((sum, c) => sum + c[key], 0);
+
+    document.getElementById("detailsTitle").textContent = data.name;
+    body.replaceChildren(
+        ...section("Video", null, [
+            ["ID", data.video_id], ["Privacy", data.policy], ["Uploaded", new Date(data.uploaded_at).toLocaleString()],
+            ["Size", `${(data.file_size / 1048576).toFixed(2)} MB`], ["Length", seconds(data.duration)],
+            ["Picture", data.width ? `${data.width} x ${data.height}, ${Math.round(data.fps || 0)} fps` : ""],
+        ], ""),
+        ...section("Latest processing run", null, data.status ? [
+            ["Status", status.status], ["Stage", status.current_stage], ["Message", status.message],
+            ["Error", status.error || "none"], ["Started", time(stages[0]?.start_time)],
+            ["Last update", time(status.updated_at)],
+            ["Total time", stages.length ? seconds((new Date(status.updated_at) - new Date(stages[0].start_time)) / 1000) : ""],
+        ] : [], "This video has not been processed."),
+        ...section("Steps", ["Time", "Stage", "Took", "Progress", "Message", "Error"], stages.map((s, i) =>
+            [time(s.start_time), s.stage, took(s, i), `${Math.round((s.progress || 0) * 100)}%`, s.message, s.error]),
+            "No steps recorded."),
+        ...section(status.calls ? `Model calls: ${sent.length} sent, ${total("input_tokens")} tokens in, ` +
+            `${total("output_tokens")} out` : "Model calls",
+            ["Time", "Sent", "Model", "Tokens in", "Tokens out", "Took", "Result"], calls.map(c =>
+                [time(c.at), c.what, c.model, c.input_tokens, c.output_tokens, seconds(c.seconds), c.error || "ok"]),
+            status.calls ? "No model was called." : "Not recorded: this run was made before calls were counted."),
+        ...section(`Search chunks`, ["Track", "Chunks"], Object.entries(data.chunks), "None."),
+        ...section(`Summary`, null, data.summary ? [[data.summary]] : [], "No summary is saved."),
+        ...section(`Frames described: ${data.scenes.length}`, ["From", "To", "What is shown"],
+            data.scenes.map(s => [seconds(s.start), seconds(s.end), s.description]), "None."),
+        ...section(`Transcript: ${data.transcript.length} segments`, ["From", "To", "Said"],
+            data.transcript.map(s => [seconds(s.start), seconds(s.end), s.text]), "None."),
+    );
 }
 
 /** Puts the card in its place, moving it only if it is not already there, so that it does not flicker. */
@@ -614,4 +711,22 @@ async function fetchSummary() {
 }
 
 // Initialize
-window.onload = restoreState;
+/** Waits until the backend answers, which it does only once it has finished starting. */
+async function waitForBackend() {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            const res = await fetch(`${API_BASE}/health/health`, { signal: AbortSignal.timeout(3000) });
+            if (res.ok) break;
+        } catch (e) { /* not listening yet */ }
+        if (attempt === 15) document.getElementById("connectingHint").classList.remove("hidden");
+        await new Promise(done => setTimeout(done, 1000));
+    }
+    document.getElementById("connecting").classList.add("hidden");
+}
+
+async function start() {
+    await waitForBackend();
+    await restoreState();
+}
+
+window.onload = start;

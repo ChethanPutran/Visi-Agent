@@ -56,3 +56,23 @@ def test_policy_and_summary(tmp_path: Path) -> None:
     assert client.put(f"/{video_id}/policy", json={"policy": "anything"}).status_code == 422
     unknown = "00000000-0000-0000-0000-000000000000"
     assert client.put(f"/{unknown}/policy", json={"policy": "text"}).status_code == 404
+
+
+def test_a_missing_summary_says_when_the_daily_limit_is_why(tmp_path: Path) -> None:
+    service = server(tmp_path)
+
+    class UsedUp(Llm):
+        gate = type("Gate", (), {"remaining": lambda self: 0})()
+
+        async def generate_summary(self, video_id: str, transcript: dict, frames_data: list | None = None) -> None:
+            return None
+
+    service.mcp_manager = UsedUp(service.repository.catalogue)
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[get_video_service] = lambda: service
+    client = TestClient(app)
+    video_id = client.post("/upload", files={"file": ("t.mp4", b"one", "video/mp4")},
+                           data={"policy": "text"}).json()["video_id"]
+    refused = client.get(f"/{video_id}/summary")
+    assert refused.status_code == 404 and "daily limit" in refused.json()["detail"]

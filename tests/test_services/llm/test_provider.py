@@ -158,3 +158,28 @@ def test_the_level_reaches_the_model(monkeypatch: pytest.MonkeyPatch, name: str,
     monkeypatch.setattr(langchain.chat_models, "init_chat_model", lambda target, **options: built.update(options))
     models.chat_model(name, key="k", reasoning=level)
     assert {k: v for k, v in built.items() if k.startswith(("reasoning", "thinking"))} == expected
+
+
+def test_the_daily_limit_is_set_in_the_page_and_kept(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(models, "_limits", {})
+
+    class Counted:
+        def calls_today(self) -> int:
+            return 3
+
+    def client() -> TestClient:
+        llm = service(tmp_path, monkeypatch)  # as after a restart
+        llm.gate.catalogue = Counted()
+        asyncio.run(llm.load_model_settings())
+        app = FastAPI()
+        app.include_router(router, prefix="/settings")
+        app.dependency_overrides[get_llm_service] = lambda: llm
+        return TestClient(app)
+
+    first = client()
+    assert first.get("/settings/limits").json() == {"daily_calls": 1, "calls_left": 0}  # from the env file
+    assert first.put("/settings/limits", json={"daily_calls": 150}).json() == {"daily_calls": 150, "calls_left": 147}
+    models._limits.clear()
+    assert client().get("/settings/limits").json()["daily_calls"] == 150
+    assert client().put("/settings/limits", json={"daily_calls": -1}).status_code == 422
+    assert client().put("/settings/limits", json={"daily_calls": 0}).json()["calls_left"] == 0

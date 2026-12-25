@@ -960,3 +960,27 @@ body {
     #chatView .upload-controls, #videoInfo label { font-size: 0.85rem; }
     #chatView .upload-controls input, #chatView select { max-width: 100%; }
 }
+
+/* Covers the page until the backend answers */
+.connecting {
+    position: fixed; inset: 0; z-index: 10; background: #f0f2f5;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    color: var(--text-muted); text-align: center; padding: 20px;
+}
+.connecting.hidden { display: none; }
+.connecting-hint { font-size: 13px; }
+.spinner {
+    width: 48px; height: 48px; border-radius: 50%;
+    border: 5px solid #e0e7ff; border-top-color: #4f46e5;
+    animation: spin 0.9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Details of a processing run, over the page */
+.status-card-v2 { cursor: pointer; }
+.details { position: fixed; inset: 0; z-index: 5; background: rgba(15, 23, 42, 0.45); display: flex; align-items: center; justify-content: center; }
+.details.hidden { display: none; }
+.details-box { background: #fff; border-radius: 12px; padding: 16px 20px; width: min(960px, 94vw); max-height: 90vh; display: flex; flex-direction: column; }
+#detailsBody { overflow: auto; min-height: 0; }
+#detailsBody h4 { margin: 14px 0 6px; }
+#detailsBody td { white-space: pre-wrap; vertical-align: top; }
