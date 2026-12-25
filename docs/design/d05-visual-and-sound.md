@@ -80,11 +80,12 @@ A user can point to something in a video, such as a dress, and get similar produ
 
 As built (step 14):
 
-1. In the Watch player the user pauses, chooses **Find an item** and drags a box around the item. Drawing the box is the
-   confirmation, so nobody is identified from a description or a face.
+1. In the Watch player the user pauses, chooses **Find an item** and drags a box around the item. Nobody is identified from a
+   description or a face.
 2. The frame is read again at up to 1920 pixels wide. Faces are found on this computer (YuNet) and painted black. If
    they cannot be checked for, or the box is mostly a face, nothing is sent.
-3. Only the boxed part goes to the frame-reading model, through the outbound gate, for videos set to Full.
+3. The result is shown to the user. Only when they confirm it does the boxed part go to the frame-reading model, through
+   the outbound gate, for videos set to Full.
 4. The model describes the item and gives search words. The program builds links to Google Shopping, Amazon and
    Flipkart from those words; no address from a model or a video is used. Nothing is saved.
 

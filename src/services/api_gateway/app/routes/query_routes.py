@@ -63,6 +63,23 @@ async def look_at_frames(
         raise HTTPException(status_code=502, detail=f"The model could not look at the frames ({type(e).__name__})")
 
 
+@router.post("/find-item/preview")
+async def preview_item(
+    request: FindItemRequest,
+    query_service: QueryService = Depends(get_query_service)
+) -> Dict[str, str]:
+    """The picture that finding this item would send, to check first. Nothing is sent."""
+    try:
+        return await query_service.preview_item(request.video_id, request.at, request.box.model_dump())
+    except UnknownVideo as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except CannotLook as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except Exception as e:
+        logger.error(f"Could not prepare the picture of an item: {type(e).__name__}")
+        raise HTTPException(status_code=500, detail=f"The picture could not be prepared ({type(e).__name__})")
+
+
 @router.post("/find-item", response_model=FindItemResponse)
 async def find_item(
     request: FindItemRequest,

@@ -1005,38 +1005,27 @@ function boxBetween(from, to, area) {
     return { x: x1, y: y1, width: x2 - x1, height: y2 - y1 };
 }
 
-// The picture on screen, to draw a box on. Nothing is sent until the button under it is pressed.
-function findItem() {
-    const moment = onScreen();
-    if (!moment) return;
-    document.getElementById("watchPlayer").pause();
-    DETAILS_ID = null;
-    document.getElementById("detailsTitle").textContent = "Find an item online";
-    document.getElementById("details").classList.remove("hidden");
-
+/** The picture at a moment, to drag a box on. `changed` is given the box, or null while it is too small. */
+function boxStage(moment, changed) {
     const stage = made("div");
     stage.className = "item-stage";
     const picture = made("img");
     picture.src = `${API_BASE}/videos/${encodeURIComponent(moment.video_id)}/frame?at=${moment.at}&width=1280`;
-    picture.alt = "The picture to choose an item from";
+    picture.alt = "The picture to draw a box on";
     picture.draggable = false;
     const outline = made("div");
     outline.className = "item-box hidden";
     stage.append(picture, outline);
-    const send = made("button", "Find this online");
-    send.className = "btn-primary";
-    send.disabled = true;
-    const results = made("div");
 
-    let from = null, box = null;
+    let from = null;
     const drag = event => {
         if (!from) return;
-        box = boxBetween(from, { x: event.clientX, y: event.clientY }, picture.getBoundingClientRect());
+        const box = boxBetween(from, { x: event.clientX, y: event.clientY }, picture.getBoundingClientRect());
         for (const [side, value] of [["left", box.x], ["top", box.y], ["width", box.width], ["height", box.height]]) {
             outline.style[side] = `${value * 100}%`;
         }
         outline.classList.remove("hidden");
-        send.disabled = !(box.width > 0.01 && box.height > 0.01);
+        changed(box.width > 0.01 && box.height > 0.01 ? box : null);
     };
     stage.onpointerdown = event => {
         event.preventDefault();
@@ -1045,29 +1034,83 @@ function findItem() {
     };
     stage.onpointermove = drag;
     stage.onpointerup = event => { drag(event); from = null; };
+    return stage;
+}
 
-    send.onclick = async () => {
-        send.disabled = true;
-        results.replaceChildren(made("p", "Looking..."));
+/** Opens the window over the page, for work on the picture on screen. Returns its body, or null. */
+function openOnPicture(title) {
+    const moment = onScreen();
+    if (!moment) return null;
+    document.getElementById("watchPlayer").pause();
+    DETAILS_ID = null;
+    document.getElementById("detailsTitle").textContent = title;
+    document.getElementById("details").classList.remove("hidden");
+    return { moment, body: document.getElementById("detailsBody") };
+}
+
+// The picture on screen, to draw a box on. The part that would be sent is shown, and sent only when confirmed.
+function findItem() {
+    const opened = openOnPicture("Find an item online");
+    if (!opened) return;
+    const { moment, body } = opened;
+    const prepare = made("button", "Show what will be sent");
+    prepare.className = "btn-primary";
+    prepare.disabled = true;
+    const results = made("div");
+    let box = null, drawn = 0; // a reply for a box that has since been redrawn is dropped
+    const stage = boxStage(moment, next => {
+        box = next;
+        drawn += 1;
+        prepare.disabled = !box;
+        results.replaceChildren();
+    });
+
+    const post = async (path, chosen) => {
+        const res = await fetch(`${API_BASE}/query/${path}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ video_id: moment.video_id, at: moment.at, box: chosen })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "No response received.");
+        return data;
+    };
+    const failed = e => results.replaceChildren(made("p", e.message || "Error connecting to Visi-Agent."));
+
+    prepare.onclick = async () => {
+        const chosen = box, mine = drawn;
+        results.replaceChildren(made("p", "Preparing..."));
         try {
-            const res = await fetch(`${API_BASE}/query/find-item`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ video_id: moment.video_id, at: moment.at, box })
-            });
-            const data = await res.json();
-            if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "No response received.");
-            showItem(results, data);
+            const { picture } = await post("find-item/preview", chosen);
+            if (mine !== drawn) return;
+            const shown = made("img");
+            shown.className = "item-sent";
+            shown.src = picture;
+            shown.alt = "The part that would be sent";
+            const send = made("button", "Send this and find it online");
+            send.className = "btn-primary";
+            send.onclick = async () => {
+                send.disabled = true;
+                results.append(made("p", "Looking..."));
+                try {
+                    const data = await post("find-item", chosen);
+                    if (mine === drawn) showItem(results, data);
+                } catch (e) {
+                    if (mine === drawn) failed(e);
+                }
+            };
+            results.replaceChildren(
+                made("h4", "This is what will be sent"), shown,
+                made("p", "If a face shows, draw the box again to leave it out. Nothing has been sent yet."), send);
         } catch (e) {
-            results.replaceChildren(made("p", e.message || "Error connecting to Visi-Agent."));
+            if (mine === drawn) failed(e);
         }
-        send.disabled = false;
     };
 
-    document.getElementById("detailsBody").replaceChildren(
-        made("p", "Drag a box around the item. Only the boxed part is sent to the model that reads frames, " +
-                  "with any face that is found painted black."),
-        stage, send, results);
+    body.replaceChildren(
+        made("p", "Drag a box around the item. Any face that is found is painted black, and you see the result " +
+                  "before it goes to the model that reads frames."),
+        stage, prepare, results);
 }
 
 function showItem(results, data) {
