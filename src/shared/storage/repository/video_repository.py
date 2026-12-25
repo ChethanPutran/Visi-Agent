@@ -16,6 +16,7 @@ from src.services.api_gateway.app.schemas.video_schemas import VideoStatus
 from src.shared.config.settings import settings
 from src.shared.storage.base.base_cache import CacheProvider
 from src.shared.storage.base.base_vector_store import VectorStore, VectorStoreProvider
+from src.services.video_processing.app.processors import versions
 from src.shared.contracts.chunks import Chunk
 from src.shared.contracts.video_metadata import VideoMetadata, VideoPolicy
 from src.shared.storage.base.base_storage import StorageProvider
@@ -298,6 +299,31 @@ class VideoRepository:
         if pending:
             await self._write_json(f"versions/{video_id}/{pending['version']}.json", pending)
             await self.storage.delete_file(f"versions/{video_id}/pending.json")
+
+    async def get_previous_version(self, video_id: str) -> Optional[Dict[str, Any]]:
+        """The last replaced version, once the one that replaced it has been processed."""
+        if self.storage is None or await self.get_pending_version(video_id):
+            return None
+        numbers = [int(f["name"][:-5]) for f in await self.storage.list_files(f"versions/{video_id}")
+                   if f["name"].endswith(".json") and f["name"][:-5].isdigit()]
+        if not numbers:
+            return None
+        text = await self._read_text(f"versions/{video_id}/{max(numbers)}.json")
+        return json.loads(text) if text else None
+
+    async def get_changes(self, video_id: str) -> Optional[Dict[str, Any]]:
+        """What differs from the version before. None if there is none to compare with."""
+        previous = await self.get_previous_version(video_id)
+        if not previous:
+            return None
+        metadata = self.catalogue.get_metadata(video_id)
+        # Descriptions of frames may be used only while the video is Full
+        full = metadata is not None and metadata.policy == VideoPolicy.FULL
+        changes = versions.speech_changes(previous["transcript"], await self.get_transcript(video_id))
+        changes += versions.picture_changes(
+            [Chunk.model_validate(c) for c in previous["chunks"]], self.catalogue.get_chunks(video_id),
+            (previous["frames"] or []) if full else [], (await self.get_frames_data(video_id) or []) if full else [])
+        return {"since_version": previous["version"], "changes": sorted(changes, key=lambda c: c["start"])}
 
     async def _write_json(self, file_path: str, value: Any) -> None:
         await self.storage.save_file(BytesIO(json.dumps(value, indent=2).encode("utf-8")), file_path)
