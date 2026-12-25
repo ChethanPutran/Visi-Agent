@@ -68,8 +68,11 @@ async function loadChatHistory(videoId) {
                 // Assuming schema: { role: "user" | "assistant", content: "..." }
                 const isAi = (msg.role === "assistant" || msg.role === "ai");
                 if (!isAi) asked = msg.content;
-                const shown = appendMessage(msg.frames ? `From the frames: ${msg.content}` : msg.content, isAi);
-                if (msg.sources) {
+                const recreated = msg.recreated !== undefined;
+                const shown = appendMessage(msg.frames && !recreated ? `From the frames: ${msg.content}` : msg.content, isAi);
+                if (recreated) {
+                    showRecreation(shown.querySelector(".message-content"), msg.sources[0].video_id, msg.recreated, msg.content);
+                } else if (msg.sources) {
                     showEvidence(shown.querySelector(".message-content"), msg.sources, msg.frames ? "" : asked);
                 }
             });
@@ -714,7 +717,8 @@ function appendMessage(text, isAi) {
     `;
     const content = wrapper.querySelector(".message-content");
     if (isAi) {
-        content.innerHTML = DOMPurify.sanitize(marked.parse(text));
+        // No pictures: a model can be led by text in a video to name an address that would receive what is in it
+        content.innerHTML = DOMPurify.sanitize(marked.parse(text), { FORBID_TAGS: ["img"] });
     } else {
         content.textContent = text;
     }
@@ -750,10 +754,86 @@ function showEvidence(content, sources, question) {
         const caption = document.createElement("span");
         caption.textContent = `${name ? `${name} ` : ""}${clock(start)}–${clock(end)}`;
         link.append(image, caption);
-        list.appendChild(link);
+        const part = document.createElement("div");
+        part.append(link);
+        addRecreate(part, list, { video_id, start, end });
+        list.appendChild(part);
     }
     content.appendChild(list);
     if (question) addSecondLook(list, sources, question);
+}
+
+// Rebuild a table, diagram, code or equation shown in one part. One model call, then saved by the API
+function addRecreate(part, list, source) {
+    const chat = VIDEO_ID;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "Recreate";
+    button.title = "Rebuilds a table, diagram, code or equation from one frame: one model call, for videos set to Full";
+    button.onclick = async () => {
+        button.disabled = true;
+        const problem = list.querySelector(".recreate-problem") || list.appendChild(document.createElement("p"));
+        problem.className = "recreate-problem";
+        problem.textContent = "Recreating...";
+        try {
+            const res = await fetch(`${API_BASE}/query/recreate`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ source, video_id: chat })
+            });
+            const data = await res.json();
+            if (!data.content) {
+                problem.textContent = typeof data.detail === "string" ? data.detail : "No response received.";
+                button.disabled = false;
+                return;
+            }
+            problem.textContent = "";
+            if (VIDEO_ID !== chat) return; // another chat is open now; this one has it saved
+            const reply = appendMessage(data.content, true);
+            showRecreation(reply.querySelector(".message-content"), source.video_id, data.at, data.content);
+        } catch (e) {
+            problem.textContent = "Error connecting to Visi-Agent.";
+            button.disabled = false;
+        }
+    };
+    part.appendChild(button);
+}
+
+// The rebuilt version with its diagrams drawn, a button to copy it, and the frame to check it against
+function showRecreation(content, videoId, at, markdown) {
+    drawDiagrams(content);
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.textContent = "Copy";
+    copy.onclick = () => navigator.clipboard.writeText(markdown).then(() => copy.textContent = "Copied");
+    const address = `${API_BASE}/videos/${encodeURIComponent(videoId)}/frame?at=${at}&width=1920`;
+    const original = document.createElement("a");
+    original.href = address;
+    original.target = "_blank";
+    original.className = "original-frame";
+    const image = document.createElement("img");
+    image.src = address;
+    image.alt = "The frame it was rebuilt from";
+    original.appendChild(image);
+    content.append(copy, original);
+}
+
+// A diagram that names an address or changes mermaid's settings stays as text: its words come from the video
+async function drawDiagrams(content) {
+    if (!window.mermaid) return;
+    for (const code of content.querySelectorAll("code.language-mermaid")) {
+        const source = code.textContent;
+        if (/img|https?:|url\(|@import|%%\{/i.test(source)) continue;
+        try {
+            const { svg } = await mermaid.render(`diagram${Math.random().toString(36).slice(2)}`, source);
+            const figure = document.createElement("div");
+            figure.className = "diagram";
+            figure.innerHTML = svg; // mermaid sanitises it at the strict level
+            code.parentElement.replaceWith(figure);
+        } catch (e) {
+            console.warn("Could not draw a diagram", e); // the text stays
+        }
+    }
 }
 
 // One player for each answer, moved to the part that was clicked
@@ -776,6 +856,7 @@ function addSecondLook(list, sources, question) {
     const chat = VIDEO_ID;
     const button = document.createElement("button");
     button.type = "button";
+    button.className = "look";
     button.textContent = "Look at the frames";
     button.title = "Sends frames of these parts to the model: one model call, for videos set to Full";
     const problem = document.createElement("p");

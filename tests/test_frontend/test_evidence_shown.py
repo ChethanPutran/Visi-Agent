@@ -30,7 +30,7 @@ window.onload = null;
 ALL_VIDEOS = [{id: "video-2", filename: "<img src=x>.mp4"}];
 document.getElementById("chatInput").value = "what was made";
 handleSendMessage().then(async () => {
-  await document.querySelector(".evidence button").onclick();
+  await document.querySelector(".evidence button.look").onclick();
   HTMLMediaElement.prototype.play = () => Promise.resolve();
   const part = document.querySelector(".evidence a");
   part.click();
@@ -41,7 +41,7 @@ handleSendMessage().then(async () => {
     look: requests[1],
     replies: [...document.querySelectorAll(".ai .message-content")].map(e => e.firstChild.textContent),
     players: [...document.querySelectorAll(".evidence video")].map(v => v.getAttribute("src")),
-    buttons: document.querySelectorAll(".evidence button").length,
+    buttons: document.querySelectorAll(".evidence button.look").length,
     injected: document.querySelectorAll('img[src="x"]').length,
   });
 });

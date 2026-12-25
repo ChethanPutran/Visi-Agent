@@ -38,7 +38,8 @@ Requirements are never removed; work that does not fit this project stays under 
    - [ ] Try it on real edited footage.
 10. [x] Version comparison, R7.
    - [ ] Try it on real edited footage.
-11. [ ] Content recreation, R11 ([D05](docs/design/d05-visual-and-sound.md)).
+11. [x] Content recreation, R11 ([D05](docs/design/d05-visual-and-sound.md)).
+    - [ ] Check with a real model that a shown table is rebuilt and matches the frame.
 12. [ ] Event questions with source labels, R16 ([D04](docs/design/d04-questions-and-answers.md)).
 13. [ ] Push-to-talk questions, R17.
 

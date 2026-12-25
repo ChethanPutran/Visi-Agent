@@ -37,6 +37,7 @@ def files_for(video_id):
         f"videos/{video_id}.mp4", f"thumbnails/{video_id}.jpg", f"metadata/{video_id}.json",
         f"transcripts/{video_id}.json", f"summaries/{video_id}.txt", f"frames/{video_id}.json",
         f"status/{video_id}.json", f"chat/{video_id}/history.json",
+        f"recreations/{video_id}.json",
     }
 
 

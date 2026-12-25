@@ -444,13 +444,13 @@ class VideoService:
         metadata = await self.repository.get_video_metadata(video_id)
         return metadata
 
-    async def get_frame(self, video_id: str, seconds: float) -> Optional[bytes]:
+    async def get_frame(self, video_id: str, seconds: float, width: int = 480) -> Optional[bytes]:
         """The picture at this time, or None if there is no such video, file or picture."""
         metadata = await self.repository.get_video_metadata(video_id)
         if not metadata or not os.path.isfile(metadata.storage_path):
             return None
         try:
-            return await asyncio.to_thread(frame_at, metadata.storage_path, seconds)
+            return await asyncio.to_thread(frame_at, metadata.storage_path, seconds, width)
         except RuntimeError as e:
             logger.warning(f"No frame of {video_id} at {seconds}s: {e}")
             return None
