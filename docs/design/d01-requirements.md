@@ -2,15 +2,15 @@
 
 Purpose: list every requirement (R1 to R20) and the release it is planned for. Requirements are never removed; those outside this project are marked Future work.
 
-Status: agreed 2026-12-24
+Status: agreed 2026-12-24; progress checked 2026-12-25
 
 ## Summary
 
-Visi-Agent answers natural-language questions about videos. It answers about one video or across several, and uses only what is said. This document records that system and the design for sixteen extensions.
+Visi-Agent answers natural-language questions about videos. It answers about one video or across several, from what is said and, for videos set to Full, what is shown. This document records that system and the design for sixteen extensions.
 
 Work is split into three releases. Release 1 builds the foundation, duplicate detection, multi-video questions, and visual and sound questions. Live video, motion analysis and the live work assistant are future work.
 
-Duplicate detection (R5) and multi-video questions (R8) are built; the other extensions are not. Every requirement is kept, and those outside this project are marked as future work. Videos are private by default, and nothing leaves the machine unless the video’s policy allows it.
+Duplicate detection (R5) and multi-video questions (R8) are built, and visual questions (R9) partly; the other extensions are not. Every requirement is kept, and those outside this project are marked as future work. Videos are private by default, and nothing leaves the machine unless the video’s policy allows it.
 
 ## Requirements and constraints
 
@@ -24,7 +24,7 @@ Duplicate detection (R5) and multi-video questions (R8) are built; the other ext
 | R6 | Reprocess only the changed parts of an edited video | Release 2 |
 | R7 | Say what changed from an earlier version | Release 2 |
 | R8 | Answer questions across several videos | Working; no follow-ups yet |
-| R9 | Answer visual questions | Release 1 |
+| R9 | Answer visual questions | Release 1; frames of Full videos are described and searched, answers not yet measured, no second look at frames |
 | R10 | Answer questions about tone and sound | Release 1 |
 | R11 | Recreate tables, images and diagrams shown in a video | Release 2 |
 | R12 | Work with live video | Future work |
