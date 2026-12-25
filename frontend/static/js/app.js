@@ -680,7 +680,8 @@ function appendMessage(text, isAi) {
     return wrapper;
 }
 
-// The parts of the videos the answer was given, each with the picture from the middle of it
+// The parts of the videos the answer was given, each with the picture from the middle of it.
+// Clicking one plays the video from where it starts
 function showEvidence(content, sources, question) {
     if (!sources.length) return;
     const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
@@ -692,9 +693,11 @@ function showEvidence(content, sources, question) {
     for (const { video_id, start, end } of sources.slice(0, 6)) {
         const picture = `${API_BASE}/videos/${encodeURIComponent(video_id)}/frame?at=${(start + end) / 2}`;
         const link = document.createElement("a");
-        link.href = picture;
-        link.target = "_blank";
-        link.rel = "noopener";
+        link.href = `${API_BASE}/videos/${encodeURIComponent(video_id)}/file#t=${start}`;
+        link.onclick = event => {
+            event.preventDefault();
+            playFrom(list, link.href, start);
+        };
         const image = document.createElement("img");
         image.src = picture;
         image.alt = "";
@@ -708,6 +711,21 @@ function showEvidence(content, sources, question) {
     }
     content.appendChild(list);
     if (question) addSecondLook(list, sources, question);
+}
+
+// One player for each answer, moved to the part that was clicked
+function playFrom(list, address, start) {
+    let player = list.querySelector("video");
+    if (!player) {
+        player = document.createElement("video");
+        player.controls = true;
+        const problem = document.createElement("p");
+        player.onerror = () => problem.textContent = "This browser cannot play this video.";
+        list.append(player, problem);
+    }
+    player.src = address; // the #t in the address starts it at that time
+    player.currentTime = start; // the same address again would not move it
+    player.play().catch(() => {}); // the controls are there if the browser does not start it
 }
 
 // Send the frames of these parts to a model with the question. It costs a model call, so only when asked

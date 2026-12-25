@@ -89,7 +89,7 @@ These limits can be reduced but not removed, so every answer should show its evi
 
 Built: each answer returns the excerpts it was given (`sources`: video, start, end), and the page shows up to six, each
 with the frame from the middle of it (`GET /api/v1/videos/{id}/frame?at=seconds`). These are what the model was given, not
-proof of what it relied on. Their times are saved with each answer in the chat, and left out of what a model is given.
+proof of what it relied on. Clicking one plays the video from where it starts (`GET /api/v1/videos/{id}/file`). Their times are saved with each answer in the chat, and left out of what a model is given.
 
 **Look at the frames** under an answer sends up to eight original frames (at most 1280 pixels wide) from those parts, with
 the question, to the model that reads frames (`POST /api/v1/query/look`). It is one call through the gate, only for videos

@@ -389,6 +389,11 @@ class VideoService:
             logger.warning(f"No frame of {video_id} at {seconds}s: {e}")
             return None
 
+    async def get_video_file(self, video_id: str) -> Optional[str]:
+        """Where the video's file is, or None if there is no such video or file."""
+        metadata = await self.repository.get_video_metadata(video_id)
+        return metadata.storage_path if metadata and os.path.isfile(metadata.storage_path) else None
+
     async def get_video_transcript(self, video_id: str, format: str = "json") -> Optional[Any]:
         """Get video transcript"""
         try:
