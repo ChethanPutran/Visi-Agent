@@ -1,6 +1,7 @@
 const API_BASE = "http://localhost:8000/api/v1";
 let VIDEO_ID = null;
 let ALL_VIDEOS = [];
+const CHECKED = new Set(); // videos ticked in the library
 
 // --- Video Management ---
 /**
@@ -333,11 +334,12 @@ function renderLibrary() {
         
         div.className = `video-item ${v.id === VIDEO_ID ? 'active' : ''}`;
         
-        // The whole row selects the video; the delete button stops propagation
-        div.onclick = () => selectVideo(v.id);
+        // The whole row selects the video, or unselects it if already selected; the delete button stops propagation
+        div.onclick = () => v.id === VIDEO_ID ? resetChat() : selectVideo(v.id);
         div.style.cursor = "pointer";
         div.innerHTML = `
             <div class="video-item-content">
+                <input type="checkbox" class="video-check" title="Select for processing">
                 <i class="fas fa-video"></i>
                 <div class="video-text">
                     <span class="video-name"></span>
@@ -354,8 +356,58 @@ function renderLibrary() {
         tag.textContent = v.status;
         tag.classList.add(statusClass);
         div.querySelector(".btn-delete").onclick = event => deleteVideo(v.id, event);
+        const check = div.querySelector(".video-check");
+        check.checked = CHECKED.has(v.id);
+        check.onclick = event => event.stopPropagation(); // ticking must not select the video
+        check.onchange = () => {
+            check.checked ? CHECKED.add(v.id) : CHECKED.delete(v.id);
+            showCheckedCount();
+        };
         container.appendChild(div);
     });
+    // Forget ticks of videos that have been deleted
+    for (const id of CHECKED) if (!ALL_VIDEOS.some(v => v.id === id)) CHECKED.delete(id);
+    showCheckedCount();
+}
+
+function showCheckedCount() {
+    const button = document.getElementById("processSelectedBtn");
+    if (!button) return;
+    button.disabled = !CHECKED.size;
+    button.textContent = CHECKED.size ? `▶ Process selected (${CHECKED.size})` : "▶ Process selected";
+}
+
+/** Queues every ticked video that is not already processed or waiting. The server processes one at a time. */
+async function processSelected() {
+    const ids = Array.from(CHECKED);
+    CHECKED.clear();
+    renderLibrary();
+
+    let skipped = 0;
+    const failed = [];
+    for (const id of ids) {
+        try {
+            const current = await fetch(`${API_BASE}/videos/${id}/status`);
+            if (current.ok) {
+                const data = await current.json();
+                if (["processed", "processing"].includes(data.status) || data.current_stage === "queued") {
+                    skipped++;
+                    continue;
+                }
+            }
+            const res = await fetch(`${API_BASE}/videos/${id}/process`, { method: "POST" });
+            if (!res.ok) throw new Error();
+            if (id === VIDEO_ID) updateButtons("processing");
+            watchStatus(id);
+        } catch (e) {
+            failed.push(ALL_VIDEOS.find(v => v.id === id)?.filename || id.slice(0, 8));
+        }
+    }
+
+    const notes = [];
+    if (skipped) notes.push(`Skipped ${skipped} already processed or queued.`);
+    if (failed.length) notes.push(`Could not start: ${failed.join(", ")}`);
+    if (notes.length) alert(notes.join("\n"));
 }
 async function showPolicy(id) {
     const select = document.getElementById("videoPolicy");
@@ -383,30 +435,47 @@ async function changePolicy() {
 }
 
 async function uploadVideo() {
-    const fileInput = document.getElementById("videoFile");
-    if (!fileInput.files.length) return alert("Select a video");
+    const files = Array.from(document.getElementById("videoFile").files);
+    if (!files.length) return alert("Select a video");
 
+    const policy = document.getElementById("uploadPolicy")?.value || "private";
+    let uploaded = null;
+    // One at a time, so that a copy of an earlier file in the same selection is recognised
+    for (const file of files) {
+        uploaded = await uploadFile(file, policy, files.length > 1) || uploaded;
+        listVideos();
+    }
+    if (uploaded) selectVideo(uploaded);
+}
+
+/** Uploads one file. Returns the ID of the video to use, or null if it failed. */
+async function uploadFile(file, policy, several) {
     const formData = new FormData();
-    formData.append("file", fileInput.files[0]);
-    formData.append("policy", document.getElementById("uploadPolicy")?.value || "private");
+    formData.append("file", file);
+    formData.append("policy", policy);
+    const named = several ? `${file.name}: ` : ""; // says which file a message is about
 
     try {
         const res = await fetch(`${API_BASE}/videos/upload`, { method: "POST", body: formData });
         const data = await res.json();
-        if (!res.ok) return alert(`Upload failed: ${data.detail}`);
-
-        let id = data.video_id;
-        if (data.duplicate) {
-            alert(data.message);
-        } else if (data.similar_video_id && confirm(
-            `This looks like a copy of "${data.similar_filename}".\n\n` +
-            "OK: use that video and remove this upload.\nCancel: keep both.")) {
-            await fetch(`${API_BASE}/videos/${id}`, { method: "DELETE" });
-            id = data.similar_video_id;
+        if (!res.ok) {
+            alert(`${named}Upload failed: ${data.detail}`);
+            return null;
         }
-        selectVideo(id);
-        listVideos();
-    } catch (e) { alert("Upload failed"); }
+
+        if (data.duplicate) {
+            alert(named + data.message);
+        } else if (data.similar_video_id && confirm(
+            `${named}This looks like a copy of "${data.similar_filename}".\n\n` +
+            "OK: use that video and remove this upload.\nCancel: keep both.")) {
+            await fetch(`${API_BASE}/videos/${data.video_id}`, { method: "DELETE" });
+            return data.similar_video_id;
+        }
+        return data.video_id;
+    } catch (e) {
+        alert(`${named}Upload failed`);
+        return null;
+    }
 }
 
 // --- Chat Management ---
@@ -467,6 +536,10 @@ function resetChat() {
     VIDEO_ID = null;
     localStorage.removeItem("selectedVideo"); // so that a reload stays on all videos
     document.getElementById("videoInfo").classList.add("hidden");
+    // Don't leave the video's results on screen
+    for (const panel of ["transcript", "summary"]) {
+        document.getElementById(`${panel}Section`)?.classList.add("hidden");
+    }
     const chatTitle = document.querySelector(".header-info h2");
     if (chatTitle) chatTitle.innerText = "All videos";
     document.getElementById("chatContainer").innerHTML = '<div class="empty-state"><p>Questions now search all videos.</p></div>';

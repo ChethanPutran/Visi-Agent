@@ -22,7 +22,7 @@
                 <div id="uploadSection" class="card">
                     <h3><i class="fas fa-cloud-upload-alt"></i> Upload Video</h3>
                     <div class="upload-controls">
-                        <input type="file" id="videoFile" accept="video/*" />
+                        <input type="file" id="videoFile" accept="video/*" multiple />
                         <label>Privacy
                             <select id="uploadPolicy">
                                 <option value="private">Private: nothing is sent</option>
@@ -97,6 +97,7 @@
                         <button class="btn-small" onclick="listVideos()">↻</button>
                     </div>
                     <div id="videoListContainer" class="video-list"></div>
+                    <button id="processSelectedBtn" class="btn-primary" onclick="processSelected()" disabled>▶ Process selected</button>
                 </div>
 
                 <div id="transcriptSection" class="card hidden results-card">

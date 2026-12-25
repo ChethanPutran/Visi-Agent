@@ -31,12 +31,20 @@ localStorage.setItem("selectedVideo", "video-1");
 ALL_VIDEOS = [{id: "video-1", filename: "a.mp4"}, {id: "video-2", filename: "b.mp4"}];
 resetChat();
 const send = async question => { document.getElementById("chatInput").value = question; await handleSendMessage(); };
+// Click a video, then click it again
+const clickRows = () => {
+  selectVideo = id => { VIDEO_ID = id; renderLibrary(); };
+  const click = () => { document.querySelector(".video-item").click(); return VIDEO_ID; };
+  renderLibrary();
+  return [click(), click()];
+};
 send("first").then(() => send("second")).then(() => {
   document.getElementById("result").textContent = JSON.stringify({
     requests,
     shown: [...document.querySelectorAll(".ai .message-content")].map(e => e.innerText),
     title: document.querySelector(".header-info h2").textContent,
     remembered: localStorage.getItem("selectedVideo"),
+    rows: clickRows(),
   });
 });
 </script>"""
@@ -65,3 +73,7 @@ def test_all_videos_are_asked(shown: dict) -> None:
 
 def test_the_answer_or_the_reason_is_shown(shown: dict) -> None:
     assert shown["shown"] == ["Bread.\n\nVideos used: bread.mp4", "None of these videos has been processed yet."]
+
+
+def test_clicking_the_selected_video_again_unselects_it(shown: dict) -> None:
+    assert shown["rows"] == ["video-1", None]
