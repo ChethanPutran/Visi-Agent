@@ -1005,6 +1005,14 @@ body {
 .message-content table { border-collapse: collapse; }
 .message-content th, .message-content td { border: 1px solid var(--border-color); padding: 4px 8px; }
 .cite-toggle { display: block; margin-top: 8px; font-size: 0.8rem; opacity: 0.8; cursor: pointer; }
+.watch-player { width: 100%; max-height: 32vh; background: #000; flex-shrink: 0; }
+.mic-btn { border: none; background: none; cursor: pointer; padding: 8px 12px; font-size: 1.1rem; color: inherit; opacity: 0.7; touch-action: none; }
+.mic-btn:active { color: #e53e3e; opacity: 1; }
+.moment-chip { display: inline-flex; gap: 8px; align-items: center; margin: 0 0 8px; padding: 2px 10px; border: 1px solid var(--border-color); border-radius: 12px; font-size: 0.8rem; }
+.moment-chip.hidden { display: none; }
+.moment-chip button { border: none; background: none; padding: 0; margin: 0; width: auto; cursor: pointer; color: inherit; }
+.voice-message { margin: 0 0 4px; font-size: 0.8rem; opacity: 0.7; }
+.voice-message:empty { display: none; }
 .btn-replace { background: none; border: none; color: inherit; opacity: 0.6; cursor: pointer; }
 .btn-replace:hover { opacity: 1; }
 

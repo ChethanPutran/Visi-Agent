@@ -2,7 +2,7 @@
 
 Purpose: decide how multi-video, event and voice questions work, and how answers show evidence and limits (R8, R16, R17).
 
-Status: multi-video questions, the Evaluation tab, per-task models and message routing, timestamped evidence and source labels for event questions built; voice questions are design
+Status: multi-video questions, the Evaluation tab, per-task models and message routing, timestamped evidence, source labels for event questions and push-to-talk built; hands-free voice is future work
 
 ## Multi-video questions (R8)
 
@@ -73,6 +73,15 @@ Spoken questions become text and then follow the same path as typed ones. Start 
 - Show the transcribed text so the user can correct it.
 - Hands-free conversation is future work. It needs speech detection, streaming transcription, echo cancellation or headphones, and interruptible replies.
 - Evaluate Google’s Gemini Live API for the hands-free stage.
+
+Built: **Watch** plays the selected video above the chat, and the microphone button is held while speaking, by pointer or
+keyboard. Videos pause while it is held. The recording (at most 10 MB) is turned into text by the local Whisper model
+(`POST /api/v1/query/transcribe`), deleted, and put in the question box to be checked; nothing is sent anywhere for
+this. It waits if a video is being transcribed, since one model does both. If a video was on screen when speaking began,
+the question is tagged with that moment and is answered by **Look at the frames** for that one frame, with the speech
+within ten seconds, so it needs a Full video. Removing the tag asks the question the usual way. Typed questions are not
+tagged, and a tagged question ignores the source labels. The model is told to name a person only from a caption or
+speech. Not yet tried with a real model or a real microphone.
 
 ## Answer limits and mitigations
 

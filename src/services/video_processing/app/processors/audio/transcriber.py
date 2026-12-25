@@ -26,6 +26,7 @@ class Transcriber:
 
     _model = None
     _model_lock = threading.Lock()
+    _use_lock = threading.Lock()  # one model cannot run two transcriptions at once
 
     def __init__(self):
         pass
@@ -62,10 +63,11 @@ class Transcriber:
 
             fp16 = torch.cuda.is_available()
 
-            result = model.transcribe(
-                video_path,
-                fp16=fp16
-            )
+            with self._use_lock:
+                result = model.transcribe(
+                    video_path,
+                    fp16=fp16
+                )
 
             return result
 

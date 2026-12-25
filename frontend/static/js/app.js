@@ -18,6 +18,7 @@ async function selectVideo(id) {
             document.getElementById(`${panel}Output`).textContent = "";
         }
     }
+    if (id !== VIDEO_ID) leaveWatching();
     VIDEO_ID = id;
     localStorage.setItem("selectedVideo", id);
     document.getElementById("videoId").textContent = id;
@@ -678,6 +679,7 @@ async function handleSendMessage() {
     const question = chatInput.value.trim();
     if (!question) return;
     if (!VIDEO_ID && !ALL_VIDEOS.length) return alert("Upload and process a video first");
+    if (MOMENT) return askAboutMoment(question, MOMENT);
 
     appendMessage(question, false);
     chatInput.value = "";
@@ -753,7 +755,7 @@ function showEvidence(content, sources, question) {
         image.onerror = () => image.remove(); // a video with sound only has no picture
         const name = VIDEO_ID ? "" : ALL_VIDEOS.find(v => v.id === video_id)?.filename;
         const caption = document.createElement("span");
-        caption.textContent = `${name ? `${name} ` : ""}${clock(start)}–${clock(end)}`;
+        caption.textContent = `${name ? `${name} ` : ""}${clock(start)}${end > start ? `–${clock(end)}` : ""}`;
         link.append(image, caption);
         const part = document.createElement("div");
         part.append(link);
@@ -889,6 +891,7 @@ function addSecondLook(list, sources, question) {
 }
 
 function resetChat() {
+    leaveWatching();
     VIDEO_ID = null;
     localStorage.removeItem("selectedVideo"); // so that a reload stays on all videos
     document.getElementById("videoInfo").classList.add("hidden");
@@ -944,3 +947,148 @@ async function start() {
 }
 
 window.onload = start;
+// --- Watching, and questions by voice ---
+
+let WATCHING = null; // the video last played
+let MOMENT = null;   // {video_id, at}: what was on screen when a question was spoken
+
+document.addEventListener("play", event => {
+    if (event.target.tagName === "VIDEO") WATCHING = event.target;
+}, true);
+
+function toggleWatch() {
+    const player = document.getElementById("watchPlayer");
+    if (!player.classList.contains("hidden")) return leaveWatching();
+    player.src = `${API_BASE}/videos/${encodeURIComponent(VIDEO_ID)}/file`;
+    player.classList.remove("hidden");
+    WATCHING = player;
+    player.play().catch(() => {}); // the controls are there if the browser does not start it
+}
+
+// Closes the player, and forgets the moment: both belong to the chat that is being left
+function leaveWatching() {
+    const player = document.getElementById("watchPlayer");
+    if (player) {
+        player.pause();
+        player.removeAttribute("src");
+        player.classList.add("hidden");
+    }
+    WATCHING = null;
+    setMoment(null);
+}
+
+/** The picture on screen now, or null if no video is being shown. */
+function onScreen() {
+    if (!WATCHING?.isConnected || !WATCHING.offsetParent) return null;
+    const found = WATCHING.src.match(/\/videos\/([^/]+)\/file/);
+    return found ? { video_id: decodeURIComponent(found[1]), at: Math.round(WATCHING.currentTime * 10) / 10 } : null;
+}
+
+function setMoment(moment) {
+    MOMENT = moment;
+    const chip = document.getElementById("momentChip");
+    if (!chip) return;
+    chip.classList.toggle("hidden", !moment);
+    if (moment) {
+        const at = `${Math.floor(moment.at / 60)}:${String(Math.floor(moment.at % 60)).padStart(2, "0")}`;
+        chip.querySelector("span").textContent = `About the picture at ${at}`;
+    }
+}
+
+// Answered from that one frame and the speech around it
+async function askAboutMoment(question, moment) {
+    const chat = VIDEO_ID;
+    appendMessage(question, false);
+    document.getElementById("chatInput").value = "";
+    setMoment(null);
+    const content = appendMessage("Looking...", true).querySelector(".message-content");
+    try {
+        const res = await fetch(`${API_BASE}/query/look`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ question, video_id: chat,
+                                   sources: [{ video_id: moment.video_id, start: moment.at, end: moment.at }] })
+        });
+        const data = await res.json();
+        content.innerText = data.answer ? `From the frames: ${data.answer}`
+            : typeof data.detail === "string" ? data.detail : "No response received.";
+        if (data.answer) showEvidence(content, data.sources, "");
+    } catch (e) {
+        content.innerText = "Error connecting to Visi-Agent.";
+    }
+}
+
+/** Hold the microphone button to speak. The words go into the box to be checked before they are sent. */
+function setUpVoice() {
+    const button = document.getElementById("micBtn");
+    if (!button) return;
+    const message = document.getElementById("voiceMessage");
+    let held = false, recorder = null;
+
+    async function start() {
+        if (held) return;
+        held = true;
+        const moment = onScreen(); // what the question is about is what was there when it began
+        document.querySelectorAll("video").forEach(v => v.pause()); // so that its sound is not recorded
+        message.textContent = "Listening... let go when you have finished.";
+        let stream;
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        } catch (e) {
+            held = false;
+            message.textContent = "The microphone could not be used. Allow it for this page and try again.";
+            return;
+        }
+        const release = () => stream.getTracks().forEach(track => track.stop());
+        if (!held) { // let go while the browser was still asking for the microphone
+            release();
+            message.textContent = "Hold the button while you speak.";
+            return;
+        }
+        const pieces = [];
+        const chat = VIDEO_ID;
+        recorder = new MediaRecorder(stream);
+        recorder.ondataavailable = event => pieces.push(event.data);
+        recorder.onstop = () => {
+            release();
+            if (VIDEO_ID === chat) send(new Blob(pieces), moment);
+        };
+        recorder.start();
+    }
+
+    function stop() {
+        held = false;
+        if (recorder?.state === "recording") recorder.stop();
+    }
+
+    async function send(recording, moment) {
+        message.textContent = "Turning your words into text...";
+        const form = new FormData();
+        form.append("audio", recording, "question");
+        try {
+            const res = await fetch(`${API_BASE}/query/transcribe`, { method: "POST", body: form });
+            const data = await res.json();
+            if (!data.text) {
+                message.textContent = typeof data.detail === "string" ? data.detail : "No response received.";
+                return;
+            }
+            const input = document.getElementById("chatInput");
+            input.value = data.text;
+            input.focus();
+            setMoment(moment);
+            message.textContent = "Check the words, then send.";
+        } catch (e) {
+            message.textContent = "Error connecting to Visi-Agent.";
+        }
+    }
+
+    button.addEventListener("pointerdown", start);
+    for (const event of ["pointerup", "pointerleave", "pointercancel"]) button.addEventListener(event, stop);
+    button.addEventListener("keydown", event => {
+        if ((event.key === " " || event.key === "Enter") && !event.repeat) { event.preventDefault(); start(); }
+    });
+    button.addEventListener("keyup", event => {
+        if (event.key === " " || event.key === "Enter") stop();
+    });
+}
+setUpVoice();

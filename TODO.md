@@ -42,7 +42,8 @@ Requirements are never removed; work that does not fit this project stays under 
     - [ ] Check with a real model that a shown table is rebuilt and matches the frame.
 12. [x] Event questions with source labels, R16 ([D04](docs/design/d04-questions-and-answers.md)).
     - [ ] Check with a real model that the cited excerpts support the claims.
-13. [ ] Push-to-talk questions, R17.
+13. [x] Push-to-talk questions, R17 ([D04](docs/design/d04-questions-and-answers.md)).
+    - [ ] Try it with a real microphone and model.
 
 ## Release 3
 14. [ ] Online item search, R13 ([D05](docs/design/d05-visual-and-sound.md)).

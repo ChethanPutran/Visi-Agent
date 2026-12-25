@@ -132,6 +132,7 @@
                         </select>
                     </label>
                     <div id="actionSection" class="action-grid">
+                        <button id="watchBtn" class="btn-secondary" onclick="toggleWatch()">▶ Watch</button>
                         <button id="processBtn" class="btn-primary" onclick="processVideo()">▶ Process</button>
                         <button id="transcriptBtn" class="btn-secondary" onclick="fetchTranscript()" disabled>📝 Transcript</button>
                         <button id="summaryBtn" class="btn-secondary" onclick="fetchSummary()" disabled>📌 Summary</button>
@@ -161,6 +162,8 @@
                         </button>
                     </div>
 
+                    <video id="watchPlayer" class="watch-player hidden" controls></video>
+
                     <div id="chatContainer" class="chat-messages">
                         <div class="empty-state">
                             <div class="icon-circle"><i class="fas fa-robot"></i></div>
@@ -169,8 +172,17 @@
                     </div>
 
                     <div class="chat-input-area">
+                        <p id="momentChip" class="moment-chip hidden">
+                            <span></span>
+                            <button type="button" onclick="setMoment(null)" title="Ask about the whole video instead">×</button>
+                        </p>
+                        <p id="voiceMessage" class="voice-message" role="status"></p>
                         <div class="input-wrapper">
                             <textarea id="chatInput" placeholder="Ask Visi-Agent anything..." rows="1"></textarea>
+                            <button type="button" id="micBtn" class="mic-btn" title="Hold to speak a question"
+                                    aria-label="Hold to speak a question">
+                                <i class="fas fa-microphone"></i>
+                            </button>
                             <button class="send-btn" onclick="handleSendMessage()">
                                 <i class="fas fa-paper-plane"></i>
                             </button>
