@@ -9,11 +9,14 @@ EXCERPTS_ACROSS = 30  # the same, shared between all the videos of a multi-video
 EVERY = 10_000  # more than any video has entries
 
 
-def _with_a_sound(ranked: List[Any], k: int, match: Callable[[Any], Any]) -> List[Any]:
-    """The k best, and the best sound if none is among them, so that speech does not crowd sounds out."""
+def _with_each_kind(ranked: List[Any], k: int, match: Callable[[Any], Any]) -> List[Any]:
+    """The k best, and the best sound and frame description if none is among them, so that speech does not crowd
+    them out.
+    """
     best = ranked[:k]
-    if not any(match(entry).metadata.get("type") == "sound" for entry in best):
-        best += [entry for entry in ranked[k:] if match(entry).metadata.get("type") == "sound"][:1]
+    for kind in ("sound", "visual"):
+        if not any(match(entry).metadata.get("type") == kind for entry in best):
+            best += [entry for entry in ranked[k:] if match(entry).metadata.get("type") == kind][:1]
     return best
 
 
@@ -25,7 +28,7 @@ class VideoSearchTool:
 
     def excerpts(self, query: str, k: int = EXCERPTS) -> List[Dict[str, Any]]:
         """The best-matching parts of the transcript, best first. Matches that share or touch lines are joined."""
-        return self._join(_with_a_sound(self.vector_store.similarity_search(query, k=EVERY), k, lambda match: match))
+        return self._join(_with_each_kind(self.vector_store.similarity_search(query, k=EVERY), k, lambda match: match))
 
     @staticmethod
     def _join(results: List[Any]) -> List[Dict[str, Any]]:
@@ -74,7 +77,7 @@ def rank_across(stores: Dict[str, VectorStore], query: str, k: int) -> List[Tupl
 def search_across(stores: Dict[str, VectorStore], query: str, k: int = EXCERPTS_ACROSS) -> List[Dict[str, Any]]:
     """The best matches over several videos, each with its `video_id`. The video with the best match comes first."""
     matches: Dict[str, List[Any]] = {}
-    for video_id, match in _with_a_sound(rank_across(stores, query, EVERY), k, lambda found: found[1]):
+    for video_id, match in _with_each_kind(rank_across(stores, query, EVERY), k, lambda found: found[1]):
         matches.setdefault(video_id, []).append(match)
     return [{"video_id": video_id, **excerpt}
             for video_id, of_video in matches.items() for excerpt in VideoSearchTool._join(of_video)]
