@@ -49,7 +49,8 @@ Requirements are never removed; work that does not fit this project stays under 
 ## Release 3
 14. [x] Online item search, R13 ([D05](docs/design/d05-visual-and-sound.md)): a boxed item is described and linked to
     shop searches. Comparing pictures and showing prices needs a search service (Future work).
-15. [ ] Private face matching, R18 ([D06](docs/design/d06-people-and-entities.md)); needs access control, which does not exist yet ([D08](docs/design/d08-security-and-quality.md)).
+15. [x] Private face matching, R18 ([D06](docs/design/d06-people-and-entities.md)): the People tab, this computer only,
+    behind a passphrase. Still to do: measure error rates on consented pictures (`scripts/measure_faces.py`).
 16. [ ] Entity memory, R19.
 
 ## Added outside the roadmap

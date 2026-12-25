@@ -1,4 +1,5 @@
 from fastapi import Request
+from src.services.face_matching.app.service import FaceService
 from src.services.llm_service.app.llm_service import LLMService
 from src.services.video_ingestion.app.handlers.video_service import VideoService
 from src.services.query_services.app.handlers.query_service import QueryService
@@ -12,6 +13,9 @@ def get_query_service(request: Request) -> QueryService:
 
 def get_llm_service(request: Request) -> LLMService:
     return request.app.state.llm_service
+
+def get_face_service(request: Request) -> FaceService:
+    return request.app.state.face_service
 
 def get_evaluation_service(request: Request) -> EvaluationService:
     return request.app.state.evaluation_service

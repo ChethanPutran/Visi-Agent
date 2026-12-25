@@ -35,6 +35,7 @@
             <button id="chatTab" class="tab active" onclick="showTab('chat')">Chat</button>
             <button id="evaluationTab" class="tab" onclick="showTab('evaluation')">Evaluation</button>
             <button id="settingsTab" class="tab" onclick="showTab('settings')">Settings</button>
+            <button id="peopleTab" class="tab" onclick="showTab('people')">People</button>
         </nav>
 
         <section id="evaluationView" class="card hidden">
@@ -100,6 +101,33 @@
                 <button class="btn-secondary" onclick="addProvider()">Add provider</button>
             </div>
             <p class="eval-expected">Any OpenAI-compatible service can be added. Video data goes to the provider of the task, within each video's privacy setting. API keys stay in the env file.</p>
+        </section>
+
+        <section id="peopleView" class="card hidden">
+            <p class="eval-expected">Check whether an enrolled person appears in a video. This runs on this computer only: no
+                language model, nothing sent. It works on videos set to Private or Text only.</p>
+            <div class="eval-controls">
+                <label>Passphrase <input id="facePassphrase" type="password" autocomplete="off"></label>
+                <button class="btn-secondary" onclick="loadPeople()">Open</button>
+            </div>
+            <p class="eval-expected">The first passphrase used creates the database. It is not saved anywhere and cannot be recovered.</p>
+            <p id="peopleMessage" class="eval-message" role="status"></p>
+            <h3>Enrolled people</h3>
+            <table class="eval-table"><tbody id="peopleList"></tbody></table>
+            <h3>Enrol a person</h3>
+            <div class="eval-controls">
+                <input id="personName" placeholder="Name" maxlength="100">
+                <input id="personImages" type="file" accept="image/*" multiple>
+                <label><input id="personConsent" type="checkbox"> This person has agreed to being recognised</label>
+                <button class="btn-primary" onclick="enrolPerson()">Enrol</button>
+            </div>
+            <p class="eval-expected">A few clear pictures of their face alone work best. The pictures are not kept.</p>
+            <h3>Search a video</h3>
+            <div class="eval-controls">
+                <select id="faceVideo" aria-label="Video to search"></select>
+                <button class="btn-primary" onclick="searchFaces()">Find enrolled people</button>
+            </div>
+            <div id="faceResults" class="face-results"></div>
         </section>
 
         <div id="chatView" class="main-grid">
@@ -226,5 +254,6 @@
     <script src="/static/js/app.js"></script>
     <script src="/static/js/evaluation.js"></script>
     <script src="/static/js/settings.js"></script>
+    <script src="/static/js/people.js"></script>
 </body>
 </html>
