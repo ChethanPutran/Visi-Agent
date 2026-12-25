@@ -1,6 +1,6 @@
 from fastapi import APIRouter, UploadFile, File, Form, BackgroundTasks, HTTPException, Depends, Query
 from pydantic import BaseModel
-from fastapi.responses import JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from typing import List, Optional
 import uuid
 import logging
@@ -95,6 +95,15 @@ async def get_video_frame(
     if picture is None:
         raise HTTPException(status_code=404, detail="There is no picture of this video at that time")
     return Response(picture, media_type="image/jpeg")
+
+
+@router.get("/{video_id}/file", response_class=FileResponse)
+async def get_video_file(video_id: str, video_service: VideoService = Depends(get_video_service)):
+    """The video itself, to play from the time behind an answer. Parts of it can be asked for, so it can be seeked"""
+    path = await video_service.get_video_file(video_id)
+    if path is None:
+        raise HTTPException(status_code=404, detail="There is no file for this video")
+    return FileResponse(path)
 
 
 @router.get("/{video_id}/status", response_model=VideoProcessingStatus)

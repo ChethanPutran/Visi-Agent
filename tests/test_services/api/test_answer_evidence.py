@@ -56,6 +56,11 @@ def test_the_picture_at_a_time_is_served(tmp_path: Path) -> None:
     assert api.get(f"/{video_id}/frame", params={"at": -1}).status_code == 422
     assert api.get("/unknown/frame", params={"at": 1}).status_code == 404
 
+    whole, part = api.get(f"/{video_id}/file"), api.get(f"/{video_id}/file", headers={"Range": "bytes=4-7"})
+    assert whole.content == clip.read_bytes() and whole.headers["content-type"] == "video/mp4"
+    assert (part.status_code, part.content) == (206, clip.read_bytes()[4:8])
+    assert api.get("/unknown/file").status_code == 404
+
 
 def test_a_model_answer_carries_its_parts_too(repo: Repo, sent: list, monkeypatch) -> None:  # noqa: F811
     monkeypatch.setattr(llm_service.settings, "ROUTE_MESSAGES", False)

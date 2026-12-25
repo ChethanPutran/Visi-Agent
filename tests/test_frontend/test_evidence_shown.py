@@ -31,11 +31,16 @@ ALL_VIDEOS = [{id: "video-2", filename: "<img src=x>.mp4"}];
 document.getElementById("chatInput").value = "what was made";
 handleSendMessage().then(async () => {
   await document.querySelector(".evidence button").onclick();
+  HTMLMediaElement.prototype.play = () => Promise.resolve();
+  const part = document.querySelector(".evidence a");
+  part.click();
+  part.click();
   const links = [...document.querySelectorAll(".evidence a")];
   document.getElementById("result").textContent = JSON.stringify({
     links: links.map(a => [a.getAttribute("href"), a.textContent]),
     look: requests[1],
     replies: [...document.querySelectorAll(".ai .message-content")].map(e => e.firstChild.textContent),
+    players: [...document.querySelectorAll(".evidence video")].map(v => v.getAttribute("src")),
     buttons: document.querySelectorAll(".evidence button").length,
     injected: document.querySelectorAll('img[src="x"]').length,
   });
@@ -58,9 +63,9 @@ def shown(tmp_path_factory: pytest.TempPathFactory) -> dict:
     return json.loads(unescape(dom.split('<pre id="result">')[1].split("</pre>")[0]))
 
 
-def test_each_part_links_to_its_picture_and_shows_its_time(shown: dict) -> None:
+def test_each_part_links_to_its_moment_and_shows_its_time(shown: dict) -> None:
     [link, caption] = shown["links"][0]
-    assert link.endswith("/videos/video-2/frame?at=65")
+    assert link.endswith("/videos/video-2/file#t=60")
     assert caption == "<img src=x>.mp4 1:00\u20131:10"
     assert shown["injected"] == 0
 
@@ -71,3 +76,8 @@ def test_the_frames_are_looked_at_only_when_asked(shown: dict) -> None:
                                      "sources": [{"video_id": "video-2", "start": 60, "end": 70}]}
     assert shown["replies"] == ["Bread.", "From the frames: A loaf."]
     assert shown["buttons"] == 1  # none under the second look itself
+
+
+def test_clicking_a_part_plays_the_video_from_there(shown: dict) -> None:
+    [player] = shown["players"]  # one, however often it is clicked
+    assert player.endswith("/videos/video-2/file#t=60")
