@@ -5,11 +5,12 @@ The video is made by ffmpeg, the model is a stand-in: nothing is sent anywhere.
 import asyncio
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
-from src.services.llm_service.app import llm_service
+from src.services.llm_service.app import llm_service, vision
 from src.services.llm_service.app.gate import NotAllowed, OutboundGate
 from src.services.video_processing.app.processors.vision.scenes import scenes
 from src.shared.config.settings import Settings
@@ -109,3 +110,27 @@ def test_descriptions_are_searched_only_while_the_video_is_full(
 def test_frames_are_not_read_unless_a_model_is_named(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("VISION_MODEL", raising=False)
     assert Settings(_env_file=None).VISION_MODEL == ""
+
+
+ONE = '{"frame": 1, "visual": "A green van", "on_screen_text": ""}'
+TWO = '{"frame": 2, "visual": "A price board", "on_screen_text": ""}'
+
+
+@pytest.mark.parametrize("reply", [f"{ONE}\n{TWO}", f"```json\n{ONE},\n{TWO}\n```", f'{{"frames": [{ONE}, {TWO}]}}',
+                                   f"Here [as asked] they are: [{ONE}, {TWO}]", f"[{ONE}, {TWO}, {{\"frame\": \"x\"}}]"])
+def test_descriptions_are_read_however_the_model_lays_them_out(
+        repo: VideoRepository, sent: list, clip: str, monkeypatch: pytest.MonkeyPatch, reply: str) -> None:
+    monkeypatch.setattr(sys.modules[__name__], "REPLY", reply)
+    repo.catalogue.set_policy(VIDEO_A, VideoPolicy.FULL)
+    described = asyncio.run(service(repo).describe_frames(VIDEO_A, clip))
+    assert [d["description"] for d in described] == ["A green van", "A price board"] and len(sent) == 1
+
+
+def test_an_unreadable_reply_is_asked_again_in_halves_and_only_once(
+        repo: VideoRepository, sent: list, clip: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo.catalogue.set_policy(VIDEO_A, VideoPolicy.FULL)
+    monkeypatch.setattr(sys.modules[__name__], "REPLY", "I cannot do that")
+    with pytest.raises(vision.UnreadableReply):
+        asyncio.run(service(repo).describe_frames(VIDEO_A, clip))
+    # both frames, then the first half: its failure ends it
+    assert [sum(part.get("type") == "image_url" for part in call) for call in sent] == [2, 1]
