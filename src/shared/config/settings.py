@@ -64,7 +64,7 @@ class Settings(BaseSettings):
     APP_VERSION: str = "1.0.0"
     APP_HOST: str = "127.0.0.1"  # there is no login, so only this machine by default
     APP_PORT: int = 8000
-    API_WORKERS: int = 4
+    API_WORKERS: int = 1  # the job queue and the models live in this one process
     VIDEO_SERVICE_WORKERS: int = 3
     DEBUG: bool = True
     SECRET_KEY: SecretStr = Field(default=SecretStr("dev-secret-key-change-me"), validation_alias="SECRET_KEY")
@@ -237,6 +237,10 @@ class Settings(BaseSettings):
         return self.GEMINI_API_KEY is not None
     
     # --- Helper Properties ---
+    @property
+    def is_production(self) -> bool:
+        return self.APP_ENV == Environment.PRODUCTION
+
     @property
     def is_development(self) -> bool:
         return self.APP_ENV == Environment.DEVELOPMENT

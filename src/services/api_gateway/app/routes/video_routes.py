@@ -98,6 +98,15 @@ async def replace_video(
     return metadata
 
 
+@router.get("/{video_id}/changes")
+async def get_changes(video_id: str, video_service: VideoService = Depends(get_video_service)):
+    """What differs from the version this video replaced"""
+    found = await video_service.repository.get_changes(video_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail="There is no processed earlier version to compare with")
+    return found
+
+
 @router.get("/{video_id}/details", response_model=VideoDetails)
 async def get_video_details(video_id: str, video_service: VideoService = Depends(get_video_service)):
     """Everything saved about a video and its latest processing run"""

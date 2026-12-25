@@ -119,7 +119,7 @@ class VideoAnalyticsAgent:
             logger.error(f"Agent execution failed: {e}")
             return {"error": str(e)}
         
-    async def chat(self, question: str, chat_history: List[dict]):
+    async def chat(self, question: str, chat_history: List[dict], record: str = ""):
         """Chat interface that maintains context."""
         if not self.agent_executor:
             return {"error": "Video not loaded."}
@@ -130,6 +130,8 @@ class VideoAnalyticsAgent:
             earlier = [m for m in chat_history[:-1] if m["role"] != "system"]
             found = self.search_tool_instance.excerpts(question)
             excerpts = self.search_tool_instance.format(found)
+            if record:  # made by comparing the versions, so the model need not guess what changed
+                excerpts = f"{record}\n\nFrom the current video:\n{excerpts}"
             current = {"role": "user", "content": f"Excerpts from the video:\n{excerpts}\n\nQuestion: {question}"}
             res = await self.agent_executor.ainvoke({"messages": earlier + [current]}) # type: ignore
             return {"answer": res["messages"][-1].text, "sources": found}
