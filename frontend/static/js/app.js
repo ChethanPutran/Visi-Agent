@@ -961,7 +961,7 @@ function toggleWatch() {
     if (!player.classList.contains("hidden")) return leaveWatching();
     player.src = `${API_BASE}/videos/${encodeURIComponent(VIDEO_ID)}/file`;
     player.classList.remove("hidden");
-    document.getElementById("findItemBtn")?.classList.remove("hidden");
+    for (const id of ["findItemBtn", "seenBtn"]) document.getElementById(id)?.classList.remove("hidden");
     WATCHING = player;
     player.play().catch(() => {}); // the controls are there if the browser does not start it
 }
@@ -974,7 +974,7 @@ function leaveWatching() {
         player.removeAttribute("src");
         player.classList.add("hidden");
     }
-    document.getElementById("findItemBtn")?.classList.add("hidden");
+    for (const id of ["findItemBtn", "seenBtn"]) document.getElementById(id)?.classList.add("hidden");
     WATCHING = null;
     setMoment(null);
 }
@@ -1089,6 +1089,78 @@ function showItem(results, data) {
         made("h4", "What was sent"), sent, made("p", data.description),
         ...(links.length ? [list, made("p", `Searching for "${data.search}". These usually find similar items, not ` +
             "the same one. A link sends those words to that shop when you open it.")] : []));
+}
+
+/** Compares the picture on screen with scenes of the other videos, and shows both pictures for each match. */
+async function seenBefore() {
+    const moment = onScreen();
+    if (!moment) return;
+    document.getElementById("watchPlayer").pause();
+    DETAILS_ID = null;
+    document.getElementById("detailsTitle").textContent = "Seen this place before?";
+    document.getElementById("details").classList.remove("hidden");
+    const body = document.getElementById("detailsBody");
+    body.replaceChildren(made("p", "Comparing... The first time, every video is looked through, which takes a while."));
+
+    const post = async (path, extra) => {
+        const res = await fetch(`${API_BASE}/memory/${path}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ...moment, ...extra })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "No response received.");
+        return data;
+    };
+    const view = (video_id, at, caption) => {
+        const figure = made("figure");
+        const picture = made("img");
+        picture.src = `${API_BASE}/videos/${encodeURIComponent(video_id)}/frame?at=${at}&width=640`;
+        picture.alt = caption;
+        figure.append(picture, made("figcaption", caption));
+        return figure;
+    };
+    const clock = at => `${Math.floor(at / 60)}:${String(Math.floor(at % 60)).padStart(2, "0")}`;
+
+    let data;
+    try {
+        data = await post("seen", {});
+    } catch (e) {
+        return body.replaceChildren(made("p", e.message));
+    }
+    const verdict = { "likely match": "Likely seen before.", "not sure": "Not sure: something looks alike.",
+                      "not seen": "Not seen in the other videos." }[data.verdict];
+    const pairs = data.matches.map(match => {
+        const pair = made("div");
+        pair.className = "seen-pair";
+        pair.append(view(moment.video_id, moment.at, `Now, at ${clock(moment.at)}`),
+                    view(match.video_id, match.at, `${match.name} at ${clock(match.at)}: ${match.verdict}`));
+        return pair;
+    });
+
+    const name = made("input");
+    name.maxLength = 100;
+    name.placeholder = "Name this place";
+    name.value = data.label || "";
+    const save = made("button", "Save name");
+    save.className = "btn-secondary";
+    const message = made("span");
+    save.onclick = async () => {
+        try {
+            const saved = await post("label", { label: name.value });
+            message.textContent = saved.label ? "Saved." : "Name removed.";
+        } catch (e) {
+            message.textContent = e.message;
+        }
+    };
+    const naming = made("div");
+    naming.className = "eval-controls";
+    naming.append(name, save, message);
+
+    body.replaceChildren(
+        made("h4", data.label ? `${verdict} You named it "${data.label}".` : verdict), ...pairs, naming,
+        made("p", "Faces are painted black before pictures are compared. A match means the pictures look alike, " +
+                  "not that it is certainly the same place."));
 }
 
 // Answered from that one frame and the speech around it

@@ -51,7 +51,8 @@ Requirements are never removed; work that does not fit this project stays under 
     shop searches. Comparing pictures and showing prices needs a search service (Future work).
 15. [x] Private face matching, R18 ([D06](docs/design/d06-people-and-entities.md)): the People tab, this computer only,
     behind a passphrase. Still to do: measure error rates on consented pictures (`scripts/measure_faces.py`).
-16. [ ] Entity memory, R19.
+16. [x] Entity memory, R19 ([D06](docs/design/d06-people-and-entities.md)): places are recognised across videos. Still to
+    do: single objects, and limits checked on real footage.
 
 ## Added outside the roadmap
 - [x] Evaluation tab with retrieval measures, a judge model, cost, saved results and run history (PRs #10, #11); runs that
