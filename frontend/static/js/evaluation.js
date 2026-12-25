@@ -65,7 +65,31 @@ async function loadEvaluation() {
             v.ready ? String(v.chunks) : "",
             v.ready ? `${v.split_lines} / ${v.missing_lines} of ${v.answer_lines}` : "",
         ])));
+    drawHistory();
     drawQuestions();
+}
+
+const MODE_NAMES = { search: "Search", answer: "Answer", judge: "Judge" };
+
+/** Every "Run all", newest first, so that models and settings can be compared. */
+function drawHistory() {
+    const share = value => value == null ? "" : value.toFixed(2);
+    const runs = EVALUATION.history || [];
+    fill("evalHistory", [
+        row(["Started", "Mode", "Models", "Videos shared", "Asked", "Passed", "Correctness", "Faithfulness",
+             "Hallucination", "Recall@5", "MRR", "Cost"], "th"),
+        ...runs.map(r => row([
+            r.started.replace("T", " ").slice(0, 16),
+            MODE_NAMES[r.mode],
+            [r.answer_model, r.judge_model && `judged by ${r.judge_model}`, r.reasoning && `reasoning: ${r.reasoning}`]
+                .filter(Boolean).join(", "),
+            `${r.shared_videos} of ${r.videos}`,
+            `${r.asked} of ${r.total}`,
+            `${r.passed} of ${r.checked}`,
+            share(r.correctness), share(r.faithfulness), share(r.hallucination_rate), share(r.recall_at_5), share(r.mrr),
+            r.cost == null ? "unknown" : dollars(r.cost),
+        ])),
+    ]);
 }
 
 /** Drops results that another model produced, so that they are not scored or priced as the new one's. */
@@ -235,14 +259,14 @@ function showScore(mode) {
 }
 
 /** Runs one question and shows the result. Returns false if it could not be run. */
-async function runQuestion(id) {
+async function runQuestion(id, runId) {
     const mode = document.getElementById("evalMode").value;
     let result;
     try {
         const res = await fetch(`${API_BASE}/evaluation/run`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ question_id: id, mode })
+            body: JSON.stringify({ question_id: id, mode, run_id: runId })
         });
         const data = await res.json();
         result = res.ok ? data : { error: typeof data.detail === "string" ? data.detail : "The request failed" };
@@ -263,6 +287,7 @@ async function runAllQuestions() {
         `This makes up to ${most} model calls (${EVALUATION.calls_left} left today), using your keys. ` +
         `Excerpts of videos that are not Private are sent. ${estimate(mode)} Continue?`)) return;
 
+    const runId = String(Date.now());
     running = true;
     stopRequested = false;
     document.getElementById("evalMode").disabled = true;
@@ -272,14 +297,14 @@ async function runAllQuestions() {
         if (stopRequested) break;
         say(`Running question ${q.id + 1} of ${count}...`);
         // The first failure (nothing processed, backend down) would repeat for every question
-        if (!await runQuestion(q.id)) break;
+        if (!await runQuestion(q.id, runId)) break;
     }
     running = false;
     document.getElementById("evalMode").disabled = false;
     document.getElementById("evalRunAll").disabled = false;
     document.getElementById("evalStop").disabled = true;
-    say(stopRequested ? "Stopped." : "");
-    if (mode !== "search") loadEvaluation(); // fewer calls are left
+    await loadEvaluation(); // the run history has grown, and fewer calls may be left
+    if (stopRequested) say("Stopped.");
 }
 
 function stopEvaluation() {

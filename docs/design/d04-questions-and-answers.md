@@ -126,7 +126,9 @@ for. AIRouter refuses levels a model does not take, so models whose levels were 
 
 The Evaluation tab's results are saved in `data/evaluation/results.json` (not committed): the latest for each question,
 mode and set of models, with the answer, excerpts and scores. The tab shows those the current models produced; the rest
-stay in the file. It holds text from the sample videos only.
+stay in the file. It holds text from the sample videos only. Each “Run all” is also added to
+`data/evaluation/history.json` and shown under “Run history” with its models, how many sample videos could be sent,
+and its scores; nothing there is replaced by a later run.
 
 The Evaluation tab shows each run's cost (input and output tokens at AIRouter's listed prices) and an estimate for
 “Run all”. Google's and added providers' prices are not known, so their cost is shown as unknown.

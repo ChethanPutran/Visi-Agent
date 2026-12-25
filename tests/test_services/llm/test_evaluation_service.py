@@ -183,3 +183,14 @@ def test_a_run_that_reached_no_model_keeps_the_earlier_answer(api: TestClient, r
 def test_the_judge_is_told_that_declining_is_not_a_claim() -> None:
     system = judge.judge_prompt.format_messages(excerpts="", question="", expected="", answer="")[0].content
     assert "declining to answer, not a claim" in system
+
+
+def test_each_run_stays_in_the_history(api: TestClient, sent: list) -> None:  # noqa: F811
+    for run_id, questions in (("first", (0, 1)), ("second", (0,))):
+        for number in questions:
+            api.post("/evaluation/run", json={"question_id": number, "mode": "answer", "run_id": run_id})
+    api.post("/evaluation/run", json={"question_id": 0})  # a single question is not a run
+    newest, oldest = api.get("/evaluation").json()["history"]
+    assert (oldest["asked"], oldest["total"], oldest["passed"], oldest["checked"]) == (2, 3, 1, 2)
+    assert (newest["asked"], newest["passed"], newest["mode"]) == (1, 1, "answer")
+    assert (oldest["shared_videos"], oldest["videos"], oldest["correctness"], oldest["mrr"]) == (1, 2, None, 1.0)
