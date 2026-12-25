@@ -116,6 +116,53 @@ def test_nothing_is_compared_when_faces_cannot_be_checked_for(places: tuple, mon
     assert look(api).status_code == 409 and seen == []
 
 
+def labelled(seed: int, angle: float, scale: float, at: tuple) -> np.ndarray:
+    """A drawn label, placed turned and resized on a plain table."""
+    random = np.random.default_rng(seed)
+    label = np.full((240, 320, 3), 235, np.uint8)
+    for _ in range(40):
+        colour = tuple(int(v) for v in random.integers(0, 220, 3))
+        centre = (int(random.integers(10, 310)), int(random.integers(10, 230)))
+        cv2.circle(label, centre, int(random.integers(4, 22)), colour, int(random.choice([-1, 2, 3])))
+    place = cv2.getRotationMatrix2D((160, 120), angle, scale)
+    place[:, 2] += np.array(at) - (160, 120)
+    return cv2.warpAffine(label, place, (640, 480), borderValue=(90, 120, 150))
+
+
+def still(path: Path, picture: np.ndarray) -> str:
+    image = path.with_suffix(".png")
+    cv2.imwrite(str(image), picture)
+    subprocess.run(["ffmpeg", "-v", "error", "-loop", "1", "-i", str(image), "-t", "3", "-r", "2",
+                    "-pix_fmt", "yuv420p", str(path)], check=True)
+    return str(path)
+
+
+def test_a_boxed_object_is_found_again_turned_and_smaller(places: tuple, tmp_path: Path) -> None:
+    api, repo, _ = places
+    for video_id, picture in ((HERE, labelled(1, 0, 1.0, (320, 240))), (SAME, labelled(1, 25, 0.7, (420, 200))),
+                              (ELSEWHERE, labelled(2, 0, 1.0, (320, 240)))):
+        metadata = repo.catalogue.get_metadata(video_id)
+        repo.catalogue.save_metadata(metadata.model_copy(update={"storage_path": still(tmp_path / f"{video_id}.mp4",
+                                                                                     picture)}))
+    box = {"x": 0.25, "y": 0.25, "width": 0.5, "height": 0.5}
+
+    body = api.post("/memory/object", json={"video_id": HERE, "at": 1, "box": box}).json()
+
+    assert body["verdict"] == "likely match" and [m["video_id"] for m in body["matches"]] == [SAME]
+    found = body["matches"][0]["box"]
+    assert found["x"] + found["width"] / 2 == pytest.approx(420 / 640, abs=0.03)
+    assert found["y"] + found["height"] / 2 == pytest.approx(200 / 480, abs=0.03)
+
+
+def test_a_box_with_too_little_detail_is_refused(places: tuple) -> None:
+    api, _, _ = places
+    box = {"x": 0.3, "y": 0.3, "width": 0.3, "height": 0.3}
+
+    refused = api.post("/memory/object", json={"video_id": BLANK, "at": 1, "box": box})
+
+    assert refused.status_code == 409 and "detail" in refused.json()["detail"]
+
+
 def test_the_api_serves_the_memory() -> None:
     from src.services.api_gateway.app.main import app
 
