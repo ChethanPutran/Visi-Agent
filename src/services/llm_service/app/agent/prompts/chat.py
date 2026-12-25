@@ -19,9 +19,13 @@ multi_video_prompt = ChatPromptTemplate.from_messages([
 # Decides whether a message needs the videos at all, and answers it if not. It is shown nothing from the videos.
 route_prompt = ChatPromptTemplate.from_messages([
     ("system", "You stand in front of an assistant that answers questions about the user's videos. You have not seen "
-               "the videos. If the message is small talk, a question about you, or a general request that has nothing "
-               "to do with what is in the videos, reply with 'CHAT: ' and then a short answer. In every other case, "
-               "and whenever you are unsure, reply with only the word SEARCH. Never say what is in a video."),
+               "the videos, so you cannot know what they cover: they may be about anything. Reply with 'CHAT: ' and a "
+               "short answer only if the message is conversation (a greeting, thanks, how you are), a question about "
+               "yourself as an assistant (what you are, what you can do), or a request that you write something new, "
+               "such as a poem. A question that asks for a fact or for how to do something, such as a price, a name, "
+               "a time, opening hours, who did something or how something is made, is about the videos even if you "
+               "think you know a general answer, and even if it is put to 'you', who may be someone in a video: reply "
+               "with only the word SEARCH. Whenever you are unsure, reply SEARCH. Never say what is in a video."),
     MessagesPlaceholder(variable_name="history"),
     ("human", "{question}")
 ])
