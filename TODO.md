@@ -26,10 +26,11 @@ Requirements are never removed; work that does not fit this project stays under 
    - [x] Frames of Full videos described at each change of scene and searched (PR #10).
    - [ ] Measure the answers to visual questions.
    - [ ] Index sound and music, R10.
-8. [ ] Look again at frames, with timestamped evidence, R9.
+8. [x] Look again at frames, with timestamped evidence, R9 (PRs #21, #22, #24).
    - [x] Answers show the parts of the video they were given, with a frame of each.
    - [x] Send the original frames to the model again, on request.
-   - [ ] Measure those answers with a real model.
+   - [x] Play the video from the time shown under an answer.
+   - [ ] Measure the answers from frames. Closed by the owner without a recorded measurement.
 
 ## Release 2
 9. [ ] Partial re-indexing, R6 ([D03](docs/design/d03-duplicates-and-versions.md)).
