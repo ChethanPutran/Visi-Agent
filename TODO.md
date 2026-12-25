@@ -12,7 +12,7 @@ Requirements are never removed; work that does not fit this project stays under 
 - [ ] Set the daily model call limit, the longest video and the languages to support ([D09](docs/design/d09-roadmap.md)).
   The limit can now be set in the Settings tab; the other two are open.
 - [x] Run the evaluation with all four sample videos set to Full (20 of 34 passed, judge correctness 0.61; 2026-12-25).
-- [ ] Run it again with the wider search (PR #15) and compare.
+- [x] Run it again with the wider search (PR #15) and compare: 30 of 34 passed (2026-12-25, `qwen3.7-flash`).
 
 ## Release 1: foundation
 1. [x] Deletion fix (done in `b33bea3`, ISS-0001), untrack `data/` and `logs/` (ISS-0006), commit the current fixes.
@@ -39,11 +39,12 @@ Requirements are never removed; work that does not fit this project stays under 
 10. [x] Version comparison, R7.
    - [ ] Try it on real edited footage.
 11. [x] Content recreation, R11 ([D05](docs/design/d05-visual-and-sound.md)).
-    - [ ] Check with a real model that a shown table is rebuilt and matches the frame.
+    - [x] Check with a real model that a shown table is rebuilt and matches the frame (test videos, 2026-12-25).
 12. [x] Event questions with source labels, R16 ([D04](docs/design/d04-questions-and-answers.md)).
-    - [ ] Check with a real model that the cited excerpts support the claims.
+    - [x] Check with a real model that the cited excerpts support the claims (test videos, 2026-12-25).
 13. [x] Push-to-talk questions, R17 ([D04](docs/design/d04-questions-and-answers.md)).
-    - [ ] Try it with a real microphone and model.
+    - [x] Try it with a real model and a recorded voice (2026-12-25).
+    - [ ] Try it with a real microphone.
 
 ## Release 3
 14. [ ] Online item search, R13 ([D05](docs/design/d05-visual-and-sound.md)).

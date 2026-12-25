@@ -26,13 +26,13 @@ Duplicate detection (R5) and multi-video questions (R8) are built, and visual qu
 | R8 | Answer questions across several videos | Working; no follow-ups yet |
 | R9 | Answer visual questions | Release 1; frames of Full videos are described and searched, answers show their times and frames and can be checked against the frames; not yet measured |
 | R10 | Answer questions about tone and sound | Release 1; sounds other than speech are named locally and searched, not yet measured; tone of voice is not heard |
-| R11 | Recreate tables, images and diagrams shown in a video | Release 2; built as a button under an answer's parts, not yet tried with a real model |
+| R11 | Recreate tables, images and diagrams shown in a video | Release 2; built as a button under an answer's parts, tried on the test videos |
 | R12 | Work with live video | Future work |
 | R13 | Find an item shown in a video, such as a dress, online | Release 3 |
 | R14 | Predict how an object, such as a ball, will move | Future work |
 | R15 | Find faults in a performance, such as a foul or poor technique | Future work |
-| R16 | Answer who, what, where, when, why and how about events, naming the source | Release 2; built as a checkbox on questions, not yet tried with a real model |
-| R17 | Ask questions by voice while watching | Release 2 for push-to-talk, built but not yet tried with a real microphone and model; hands-free is future work |
+| R16 | Answer who, what, where, when, why and how about events, naming the source | Release 2; built as a checkbox on questions, tried on the test videos |
+| R17 | Ask questions by voice while watching | Release 2 for push-to-talk, built and tried with a recorded voice, not a real microphone; hands-free is future work |
 | R18 | Check whether a person in a video is in a private face database, without sending data to an LLM | Release 3 |
 | R19 | Recognise a place, object or consented person seen in earlier videos | Release 3 |
 | R20 | Watch live work, such as coding, 3D modelling or circuit assembly, and report faults and suggestions | Future work |

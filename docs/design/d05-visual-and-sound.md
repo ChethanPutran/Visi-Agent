@@ -51,8 +51,8 @@ the part through the frame descriptions, and the button rebuilds it. If processi
 scene with the most is used. Six frames are taken at up to 1920 pixels wide and the one with the most detail is sent, with the speech within ten seconds, in one call to the
 frame-reading model. Only Full videos send it. The result is saved with the video and deleted with it or when it is
 replaced. The page draws Mermaid diagrams, shows the frame beside the result and offers the text to copy. LaTeX and CSV
-are shown as text, not typeset or downloaded, and a table that scrolls across several parts is not joined. Not yet tried
-with a real model.
+are shown as text, not typeset or downloaded, and a table that scrolls across several parts is not joined. Tried with a
+real model on the test videos.
 
 1. Find the timestamp through the visual descriptions and on-screen text.
 2. Extract full-resolution frames with ffmpeg and pick the sharpest, most complete one.

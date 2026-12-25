@@ -54,7 +54,7 @@ are sent for one video instead of three, numbered and marked as said, seen on sc
 numbers and the program writes the source and time from what it sent, so a source cannot be invented; a claim with no
 valid number is marked "(no source given)". A cited question is not first routed, so it takes one call. It does not show
 that the excerpt really supports the claim. On-screen text is not told apart from what else is seen, the file's date is
-not sent, and outside reporting and checks for reshared footage are not built. Not yet tried with a real model.
+not sent, and outside reporting and checks for reshared footage are not built. Tried with a real model on the test videos.
 
 ## Voice questions (R17)
 
@@ -81,7 +81,7 @@ this. It waits if a video is being transcribed, since one model does both. If a 
 the question is tagged with that moment and is answered by **Look at the frames** for that one frame, with the speech
 within ten seconds, so it needs a Full video. Removing the tag asks the question the usual way. Typed questions are not
 tagged, and a tagged question ignores the source labels. The model is told to name a person only from a caption or
-speech. Not yet tried with a real model or a real microphone.
+speech. Tried with a real model and a recorded voice, not a real microphone.
 
 ## Answer limits and mitigations
 
@@ -114,6 +114,11 @@ set to Full, and only when the user asks. What it answers is kept from later mod
 Build timestamped evidence and the second look at original frames first. Add object tracking and fact-checking only if users need them.
 
 ## Evaluation measures
+
+Real trial, 2026-12-25, on the invented café videos with `qwen3.7-flash` answering and reading frames and
+`deepseek-v4-flash` judging: 30 of 34 passed for under a cent. Of the four marked to check, three had the needed lines
+sent but the model said the videos do not say, and one is a right refusal. It is one run on a computer voice and drawn
+pictures, so it says little about real footage.
 
 Built in the page’s Evaluation tab and `scripts/evaluate.py --videos`, on the invented café videos.
 
