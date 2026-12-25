@@ -56,7 +56,7 @@ class VideoSearchTool:
     def format(found: List[Dict[str, Any]]) -> str:
         """Excerpts as the text a model or a person reads."""
         if not found: return "No relevant content found."
-        return "\n---\n".join(f"[transcript {e['start']}s-{e['end']}s] {e['text']}" for e in found)
+        return "\n---\n".join(f"[transcript {round(e['start'], 2)}s-{round(e['end'], 2)}s] {e['text']}" for e in found)
 
 
 def rank_across(stores: Dict[str, VectorStore], query: str, k: int) -> List[Tuple[str, Any]]:
