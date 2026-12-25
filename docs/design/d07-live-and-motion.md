@@ -2,11 +2,20 @@
 
 Purpose: keep the design for the future-work requirements (R12, R14, R15, R20).
 
-Status: **future work**, not part of releases 1 to 3
+Status: live video from the computer’s camera built (step 17); motion analysis and the work assistant are future work
 
 ## Live video (R12)
 
-**Future work.** Not part of releases 1 to 3.
+**As built (step 17).** The **Live** tab, `src/services/live` and `/api/v1/live`.
+
+- The browser records the camera and microphone in 10-second pieces, each readable on its own, and sends each as it ends.
+- Each piece is transcribed on this computer. At most two wait; if more arrive, the oldest is skipped and shown as a gap,
+  so the delay stays bounded. Time the camera sent nothing is shown too.
+- A question takes its lines from the time it names (“now”, “the last 5 minutes”), or else those nearest in meaning. A
+  session starts Private; Text only sends those lines, and Full also the latest picture for questions about now.
+- Stop keeps nothing unless the user asks, when the pieces are joined and processed like an upload.
+- One session at a time, at most two hours. Words cut at the end of a piece can be lost or garbled; overlapping pieces,
+  network cameras (RTSP), rolling summaries and alerts are future work.
 
 A stream never ends, so process small chunks continuously and answer while the index grows. Start by feeding 30-second files through the existing pipeline to get near-live behaviour and find where it falls behind.
 

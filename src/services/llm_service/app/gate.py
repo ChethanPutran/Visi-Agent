@@ -43,14 +43,19 @@ class OutboundGate:
         self.catalogue = catalogue
         self.daily_limit = daily_limit
         self.handler = _GateHandler(self)
+        self.temporary: Dict[str, VideoPolicy] = {}  # live sessions, which are not in the catalogue
+
+    def _policy(self, video_id: str) -> Optional[VideoPolicy]:
+        if video_id in self.temporary:
+            return self.temporary[video_id]
+        metadata = self.catalogue.get_metadata(video_id)
+        return metadata.policy if metadata else None
 
     def allows(self, video_id: str) -> bool:
-        metadata = self.catalogue.get_metadata(video_id)
-        return metadata is not None and metadata.policy != VideoPolicy.PRIVATE
+        return self._policy(video_id) not in (None, VideoPolicy.PRIVATE)
 
     def allows_frames(self, video_id: str) -> bool:
-        metadata = self.catalogue.get_metadata(video_id)
-        return metadata is not None and metadata.policy == VideoPolicy.FULL
+        return self._policy(video_id) == VideoPolicy.FULL
 
     def remaining(self) -> int:
         return max(self.daily_limit - self.catalogue.calls_today(), 0)
