@@ -56,3 +56,12 @@ def test_a_question_about_changes_is_sent_the_record(repo: Repo, sent: list, mon
 
     assert "Changes since version 1" in asyncio.run(ask("what changed in the new version?"))
     assert "Changes since version" not in asyncio.run(ask("how long does the bread bake"))
+
+
+@pytest.mark.parametrize("question", ["What was removed?", "Has anything been cut?", "what got added"])
+def test_asking_what_was_added_or_removed_asks_about_changes(question: str) -> None:
+    assert llm_service.ABOUT_CHANGES.search(question)
+
+
+def test_a_question_that_only_mentions_cutting_does_not() -> None:
+    assert not llm_service.ABOUT_CHANGES.search("How do you cut the dough?")
