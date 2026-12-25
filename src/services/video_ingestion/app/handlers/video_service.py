@@ -481,6 +481,7 @@ class VideoService:
                                      end=f.get("end", f.get("end_time", 0)), description=f["description"])
                     for f in frames if f.get("description")],
             sounds=await self.repository.get_sounds(video_id),
+            changes=await self.repository.get_changes(video_id),
             summary=await self.repository.get_summary(video_id),
             chunks=dict(Counter(c.track.value for c in self.repository.catalogue.get_chunks(video_id))))
 
