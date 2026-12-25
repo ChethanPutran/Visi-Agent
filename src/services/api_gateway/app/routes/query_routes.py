@@ -40,6 +40,8 @@ async def get_chat_history(
             "video_id": video_id,
             "history": history
         }
+    except UnknownVideo as e:
+        raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:
         logger.error(f"Error fetching chat history: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))     
