@@ -26,6 +26,9 @@ class EvaluationVideo(BaseModel):
     answer_lines: int = 0  # lines of this video that hold an answer
     split_lines: int = 0  # of those, divided between transcript segments
     missing_lines: int = 0  # and not transcribed at all
+    frames: int = 0  # scenes with a description
+    shown_needed: int = 0  # facts on screen that a question asks for
+    shown_found: int = 0  # of those, in the frame descriptions
 
 
 class EvaluationQuestion(BaseModel):
@@ -89,9 +92,28 @@ class EvaluationResult(BaseModel):
     judge_error: Optional[str] = None
 
 
+class EvaluationStart(BaseModel):
+    mode: EvaluationMode = EvaluationMode.SEARCH
+    resume: bool = False  # finish the last run of this mode, asking only what it did not
+
+
+class EvaluationProgress(BaseModel):
+    """A "Run all" as it stands. It carries on in the backend whether or not a page is watching."""
+
+    run_id: str
+    mode: EvaluationMode
+    total: int
+    running: bool = True
+    stopped: bool = False  # asked to stop
+    error: Optional[str] = None  # why it ended early
+    failed_question: Optional[int] = None
+    results: Dict[int, EvaluationResult] = {}  # by question ID, as they arrive
+
+
 class EvaluationRun(BaseModel):
     """One "Run all", summed up."""
 
+    id: str
     started: str
     mode: EvaluationMode
     answer_model: str = ""  # empty for a search run
@@ -111,6 +133,13 @@ class EvaluationRun(BaseModel):
     cost: Optional[float] = None  # None if that of any call is not known
 
 
+class EvaluationRunDetail(BaseModel):
+    """One past run with everything it produced."""
+
+    run: EvaluationRun
+    results: Dict[int, EvaluationResult]  # by question ID
+
+
 class EvaluationOverview(BaseModel):
     videos: List[EvaluationVideo]
     questions: List[EvaluationQuestion]
@@ -125,3 +154,5 @@ class EvaluationOverview(BaseModel):
     # The saved results that the current models produced, by mode and then question ID
     results: Dict[EvaluationMode, Dict[int, EvaluationResult]] = {}
     history: List[EvaluationRun] = []  # newest first
+    # Questions the last run of each mode still has to ask, where it can be continued with the current models
+    resumable: Dict[EvaluationMode, int] = {}

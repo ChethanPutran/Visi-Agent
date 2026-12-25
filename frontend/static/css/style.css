@@ -905,6 +905,13 @@ body {
 .eval-message { color: #b45309; }
 .eval-table { border-collapse: collapse; margin-bottom: 8px; }
 .eval-table th, .eval-table td { border: 1px solid #e2e8f0; padding: 4px 12px; text-align: left; font-size: 13px; }
+.eval-history { max-height: 190px; overflow: auto; }
+.eval-history th { position: sticky; top: 0; background: #f8fafc; }
+.eval-history tr[tabindex] { cursor: pointer; }
+.eval-history tr[tabindex]:hover { background: #f1f5f9; }
+.eval-history tr.selected { background: #dbeafe; }
+.eval-showing { display: flex; gap: 12px; align-items: center; font-weight: 600; }
+.eval-showing.hidden { display: none; }
 .eval-question { border-bottom: 1px solid #f1f5f9; padding: 8px 0; }
 .eval-head { display: flex; gap: 10px; align-items: center; }
 .eval-text { flex: 1; font-weight: 600; }

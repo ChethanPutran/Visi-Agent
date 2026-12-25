@@ -10,8 +10,8 @@ const KINDS = {
 };
 let EVALUATION = null; // videos, questions and calls left, from the server
 const RESULTS = { search: {}, answer: {}, judge: {} }; // by mode, then question ID
-let stopRequested = false;
-let running = false;
+let running = false; // this page is following a run
+let selected = null; // the past run being looked at: {run, results}; null shows the latest results
 
 function showTab(name) {
     for (const view of ["chat", "evaluation", "settings"]) {
@@ -56,7 +56,8 @@ async function loadEvaluation() {
     say(missing ? `${missing} of the sample videos are not ready. Upload them from data/test_videos/multi/ and process them.` : "");
     document.getElementById("evalCalls").textContent = `${EVALUATION.calls_left} model calls left today · judge: ${EVALUATION.judge_model}`;
     document.getElementById("evalVideos").replaceChildren(
-        row(["Video", "State", "Privacy", "Words wrong", "Chunks", "Answer lines split / missing"], "th"),
+        row(["Video", "State", "Privacy", "Words wrong", "Chunks", "Answer lines split / missing",
+             "Frames described", "Shown facts captured"], "th"),
         ...EVALUATION.videos.map(v => row([
             v.name,
             v.ready ? "ready" : v.video_id ? "not processed" : "not uploaded",
@@ -64,9 +65,28 @@ async function loadEvaluation() {
             v.ready ? `${v.wrong} of ${v.words} (${Math.round(100 * v.wrong / v.words)}%)` : "",
             v.ready ? String(v.chunks) : "",
             v.ready ? `${v.split_lines} / ${v.missing_lines} of ${v.answer_lines}` : "",
+            v.ready ? String(v.frames) : "",
+            v.ready && v.shown_needed ? `${v.shown_found} of ${v.shown_needed}` : "",
         ])));
+    drawProcessing();
     drawHistory();
     drawQuestions();
+    resumeRun();
+}
+
+/** What processing lost, over the sample videos: no search or model can get it back. */
+function drawProcessing() {
+    const ready = EVALUATION.videos.filter(v => v.ready);
+    const sum = name => ready.reduce((total, v) => total + (v[name] || 0), 0);
+    const rows = [row(["Measure", "Value"], "th")];
+    if (ready.length) {
+        const share = (part, whole) => `${part} of ${whole} (${Math.round(100 * part / whole)}%)`;
+        rows.push(row(["Videos ready", `${ready.length} of ${EVALUATION.videos.length}`]));
+        rows.push(row(["Transcript words wrong (word error rate)", share(sum("wrong"), sum("words"))]));
+        if (sum("answer_lines")) rows.push(row(["Answer lines missing from the transcript", share(sum("missing_lines"), sum("answer_lines"))]));
+        if (sum("shown_needed")) rows.push(row(["Facts shown on screen that were captured", share(sum("shown_found"), sum("shown_needed"))]));
+    }
+    fill("evalProcessing", rows);
 }
 
 const MODE_NAMES = { search: "Search", answer: "Answer", judge: "Judge" };
@@ -75,9 +95,9 @@ const MODE_NAMES = { search: "Search", answer: "Answer", judge: "Judge" };
 function drawHistory() {
     const share = value => value == null ? "" : value.toFixed(2);
     const runs = EVALUATION.history || [];
-    fill("evalHistory", [
-        row(["Started", "Mode", "Models", "Videos shared", "Asked", "Passed", "Correctness", "Faithfulness",
-             "Hallucination", "Recall@5", "MRR", "Cost"], "th"),
+    const rows = [
+        row(["Started", "Mode", "Models", "Videos shared", "Asked", "Passed", "Correctness", "Recall@5", "MRR",
+             "Faithfulness", "Hallucination", "Cost"], "th"),
         ...runs.map(r => row([
             r.started.replace("T", " ").slice(0, 16),
             MODE_NAMES[r.mode],
@@ -86,10 +106,39 @@ function drawHistory() {
             `${r.shared_videos} of ${r.videos}`,
             `${r.asked} of ${r.total}`,
             `${r.passed} of ${r.checked}`,
-            share(r.correctness), share(r.faithfulness), share(r.hallucination_rate), share(r.recall_at_5), share(r.mrr),
+            share(r.correctness), share(r.recall_at_5), share(r.mrr), share(r.faithfulness), share(r.hallucination_rate),
             r.cost == null ? "unknown" : dollars(r.cost),
         ])),
-    ]);
+    ];
+    runs.forEach((r, i) => {
+        const line = rows[i + 1];
+        line.tabIndex = 0;
+        line.classList.toggle("selected", selected?.run.id === r.id);
+        line.onclick = () => selectRun(r.id);
+        line.onkeydown = event => { if (event.key === "Enter") selectRun(r.id); };
+    });
+    fill("evalHistory", rows);
+}
+
+/** Shows everything one past run produced, in place of the latest results. */
+async function selectRun(id) {
+    try {
+        const res = await fetch(`${API_BASE}/evaluation/history/${encodeURIComponent(id)}`);
+        const data = await res.json();
+        if (!res.ok) return say(data.detail === "Not Found" ? "Restart the backend to see the details." : data.detail);
+        selected = data;
+    } catch (e) {
+        return say("Could not reach the backend.");
+    }
+    drawHistory();
+    showEvaluationResults();
+}
+
+function showLatest() {
+    selected = null;
+    if (!EVALUATION) return;
+    drawHistory();
+    showEvaluationResults();
 }
 
 /** Drops results that another model produced, so that they are not scored or priced as the new one's. */
@@ -161,16 +210,37 @@ function showEvaluationResults() {
     const mode = document.getElementById("evalMode").value;
     const shownEstimate = document.getElementById("evalEstimate");
     if (shownEstimate) shownEstimate.textContent = estimate(mode);
+    const more = document.getElementById("evalContinue");
+    if (more) {
+        const left = EVALUATION.resumable?.[mode];
+        more.classList.toggle("hidden", !left);
+        more.textContent = `Continue (${left} left)`;
+    }
+    // A past run is looked at in its own mode, whatever is chosen for the next one
+    const shown = selected ? selected.run.mode : mode;
+    const banner = document.getElementById("evalShowing");
+    if (banner) {
+        banner.classList.toggle("hidden", !selected);
+        if (selected) {
+            const run = selected.run;
+            document.getElementById("evalShowingText").textContent =
+                `Showing the ${MODE_NAMES[run.mode]} run of ${run.started.replace("T", " ").slice(0, 16)}: ` +
+                `${run.asked} of ${run.total} asked`;
+        }
+    }
     for (const card of document.querySelectorAll(".eval-question")) {
-        const result = RESULTS[mode][card.dataset.id];
+        const result = (selected ? selected.results : RESULTS[mode])[card.dataset.id];
         const badge = card.querySelector(".eval-badge");
         const body = card.querySelector(".eval-result");
         body.replaceChildren();
         badge.textContent = "";
         badge.className = "eval-badge";
-        if (!result) continue;
+        if (!result) {
+            if (selected) badge.textContent = "not asked";
+            continue;
+        }
 
-        const [text, passed] = judge(result, mode);
+        const [text, passed] = judge(result, shown);
         badge.textContent = text;
         badge.classList.add(passed === null ? "neutral" : passed ? "pass" : "fail");
         if (result.error) {
@@ -192,7 +262,7 @@ function showEvaluationResults() {
             ...result.excerpts.map(e => element("div", `[${e.video}, ${e.start}s-${e.end}s] ${e.text}`)));
         body.append(details);
     }
-    showScore(mode);
+    showScore(shown);
 }
 
 const JUDGED = [
@@ -210,7 +280,8 @@ function fill(id, rows) {
 }
 
 function showScore(mode) {
-    const results = EVALUATION.questions.map(q => [q, RESULTS[mode][q.id]]).filter(([, r]) => r && !r.error);
+    const from = selected ? selected.results : RESULTS[mode];
+    const results = EVALUATION.questions.map(q => [q, from[q.id]]).filter(([, r]) => r && !r.error);
 
     const rows = [row(["Kind", "Passed", "Run"], "th")];
     for (const [kind, heading] of Object.entries(KINDS)) {
@@ -249,24 +320,40 @@ function showScore(mode) {
     fill("evalCosts", costs);
 
     const graded = results.map(([, r]) => r.judge).filter(Boolean);
-    const answers = [row([`Judged by ${EVALUATION.judge_model}`, `Mean of ${graded.length}`], "th")];
-    if (graded.length) {
-        answers.push(...JUDGED.map(([key, name]) => row([name, mean(graded.map(g => g[key])).toFixed(2)])));
-        answers.push(row(["Hallucination rate (unsupported claims)", mean(graded.map(g => Number(g.unsupported.length > 0))).toFixed(2)]));
-        answers.push(row(["Contradiction rate", mean(graded.map(g => Number(g.contradiction))).toFixed(2)]));
+    const judgedBy = `Judged by ${selected ? selected.run.judge_model : EVALUATION.judge_model}`;
+    const judged = keys => keys.map(key => row([JUDGED.find(([name]) => name === key)[1],
+        mean(graded.map(g => g[key])).toFixed(2)]));
+    const table = (id, heading, rows) => fill(id, [row([heading, `Mean of ${graded.length}`], "th"), ...(graded.length ? rows() : [])]);
+    table("evalEndToEnd", judgedBy, () => judged(["correctness", "completeness"]));
+    table("evalJudge", judgedBy, () => [
+        ...judged(["faithfulness", "answer_relevance", "context_utilization"]),
+        row(["Hallucination rate (unsupported claims)", mean(graded.map(g => Number(g.unsupported.length > 0))).toFixed(2)]),
+        row(["Contradiction rate", mean(graded.map(g => Number(g.contradiction))).toFixed(2)]),
+    ]);
+
+    // What was actually sent, which the ranking below does not show
+    const context = [row(["Measure", "Value"], "th")];
+    const needing = results.map(([, r]) => r).filter(r => r.lines_needed);
+    if (needing.length) {
+        const sum = name => needing.reduce((total, r) => total + r[name], 0);
+        context.push(row(["Needed lines that were sent", `${sum("lines_found")} of ${sum("lines_needed")}`]));
+        context.push(row(["Questions sent every line they need",
+            `${needing.filter(r => r.lines_found === r.lines_needed).length} of ${needing.length}`]));
     }
-    fill("evalJudge", answers);
+    if (graded.length) context.push(...judged(["context_relevance"]));
+    fill("evalContext", context);
 }
 
 /** Runs one question and shows the result. Returns false if it could not be run. */
-async function runQuestion(id, runId) {
+async function runQuestion(id) {
+    showLatest();
     const mode = document.getElementById("evalMode").value;
     let result;
     try {
         const res = await fetch(`${API_BASE}/evaluation/run`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ question_id: id, mode, run_id: runId })
+            body: JSON.stringify({ question_id: id, mode })
         });
         const data = await res.json();
         result = res.ok ? data : { error: typeof data.detail === "string" ? data.detail : "The request failed" };
@@ -278,35 +365,87 @@ async function runQuestion(id, runId) {
     return !result.error;
 }
 
-async function runAllQuestions() {
+/** Calls the evaluation runs API. Throws with the reason if it is refused. */
+async function callRuns(path, method = "GET", body) {
+    const res = await fetch(`${API_BASE}/evaluation/runs${path}`, method === "GET" ? undefined
+        : { method, headers: { "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail === "Not Found" ? "Restart the backend to use this."
+        : typeof data.detail === "string" ? data.detail : "The request was refused.");
+    return data;
+}
+
+/** The run is done by the backend, so it carries on if this page is reloaded or closed. */
+async function runAllQuestions(resume = false) {
     if (!EVALUATION || running) return;
+    showLatest();
     const mode = document.getElementById("evalMode").value;
-    const count = EVALUATION.questions.length;
+    const count = resume ? EVALUATION.resumable?.[mode] : EVALUATION.questions.length;
     const most = mode === "judge" ? 2 * count : count;
     if (mode !== "search" && !confirm(
         `This makes up to ${most} model calls (${EVALUATION.calls_left} left today), using your keys. ` +
-        `Excerpts of videos that are not Private are sent. ${estimate(mode)} Continue?`)) return;
-
-    const runId = String(Date.now());
-    running = true;
-    stopRequested = false;
-    document.getElementById("evalMode").disabled = true;
-    document.getElementById("evalRunAll").disabled = true;
-    document.getElementById("evalStop").disabled = false;
-    for (const q of EVALUATION.questions) {
-        if (stopRequested) break;
-        say(`Running question ${q.id + 1} of ${count}...`);
-        // The first failure (nothing processed, backend down) would repeat for every question
-        if (!await runQuestion(q.id, runId)) break;
+        `Excerpts of videos that are not Private are sent. ${resume ? "" : estimate(mode)} Continue?`)) return;
+    try {
+        await follow(await callRuns("", "POST", { mode, resume }));
+    } catch (e) {
+        say(e.message || "Could not reach the backend.");
     }
-    running = false;
-    document.getElementById("evalMode").disabled = false;
-    document.getElementById("evalRunAll").disabled = false;
-    document.getElementById("evalStop").disabled = true;
-    await loadEvaluation(); // the run history has grown, and fewer calls may be left
-    if (stopRequested) say("Stopped.");
 }
 
-function stopEvaluation() {
-    stopRequested = true;
+/** Shows the results of a run as they arrive, until it ends. */
+async function follow(progress) {
+    if (running) return;
+    running = true;
+    const select = document.getElementById("evalMode");
+    const buttons = busy => {
+        select.disabled = busy;
+        document.getElementById("evalRunAll").disabled = busy;
+        const more = document.getElementById("evalContinue");
+        if (more) more.disabled = busy;
+        document.getElementById("evalStop").disabled = !busy;
+    };
+    buttons(true);
+    select.value = progress.mode;
+
+    let lost = 0;
+    while (progress) {
+        Object.assign(RESULTS[progress.mode], progress.results);
+        if (progress.failed_question !== null) RESULTS[progress.mode][progress.failed_question] = { error: progress.error };
+        showEvaluationResults();
+        if (!progress.running) break;
+        say(`Running question ${Math.min(Object.keys(progress.results).length + 1, progress.total)} of ` +
+            `${progress.total}... You can reload or leave this page.`);
+        await new Promise(done => setTimeout(done, 1000));
+        try {
+            progress = await callRuns("/current");
+            lost = 0;
+        } catch (e) {
+            if (++lost >= 5) progress = null; // gone for good, not one slow reply
+        }
+    }
+
+    running = false;
+    buttons(false);
+    await loadEvaluation(); // the run history has grown, and fewer calls may be left
+    if (!progress) say("Lost touch with the backend. Refresh to see whether the run is still going.");
+    else if (progress.error) say(`Stopped early: ${progress.error}`);
+    else if (progress.stopped) say("Stopped.");
+}
+
+/** After a reload, picks up a run that is still going. */
+async function resumeRun() {
+    if (running) return;
+    try {
+        const progress = await callRuns("/current");
+        if (progress?.running) await follow(progress);
+    } catch (e) { /* an older backend has no runs to resume */ }
+}
+
+async function stopEvaluation() {
+    try {
+        await callRuns("/current", "DELETE");
+        say("Stopping after this question...");
+    } catch (e) {
+        say(e.message || "Could not reach the backend.");
+    }
 }

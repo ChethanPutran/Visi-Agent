@@ -703,6 +703,7 @@
    "kind": "visual",
    "question": "How much is a flat white?",
    "answer": "£3.20",
+   "screen": "£3.20",
    "expect": [
     "3.20"
    ],
@@ -713,6 +714,7 @@
    "kind": "visual",
    "question": "What colour is the supplier's van?",
    "answer": "Green",
+   "screen": "green",
    "expect": [
     "green"
    ],
@@ -723,6 +725,7 @@
    "kind": "visual",
    "question": "Who is in charge of the menus?",
    "answer": "Sam",
+   "screen": "Sam",
    "expect": [
     "Sam"
    ],
@@ -733,6 +736,7 @@
    "kind": "visual",
    "question": "What is the total on the order sheet?",
    "answer": "£486",
+   "screen": "£486",
    "expect": [
     "486"
    ],
@@ -743,6 +747,7 @@
    "kind": "visual",
    "question": "What temperature does the fridge show?",
    "answer": "3°C",
+   "screen": "3°C",
    "expect": [
     "3"
    ],
@@ -753,6 +758,7 @@
    "kind": "visual",
    "question": "What hygiene rating is written on the inspection report?",
    "answer": "4 out of 5",
+   "screen": "4 / 5",
    "expect": [
     "4",
     "four"

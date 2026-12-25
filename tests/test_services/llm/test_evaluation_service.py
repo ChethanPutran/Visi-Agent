@@ -2,7 +2,9 @@
 
 The real route and services run with real storage and indexes in a temporary folder, and a stand-in model.
 """
+import asyncio
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -194,3 +196,85 @@ def test_each_run_stays_in_the_history(api: TestClient, sent: list) -> None:  # 
     assert (oldest["asked"], oldest["total"], oldest["passed"], oldest["checked"]) == (2, 3, 1, 2)
     assert (newest["asked"], newest["passed"], newest["mode"]) == (1, 1, "answer")
     assert (oldest["shared_videos"], oldest["videos"], oldest["correctness"], oldest["mrr"]) == (1, 2, None, 1.0)
+
+
+def finished(client: TestClient) -> dict:
+    for _ in range(200):
+        progress = client.get("/evaluation/runs/current").json()
+        if not progress["running"]:
+            return progress
+        time.sleep(0.05)
+    raise AssertionError("the run did not finish")
+
+
+def test_a_run_goes_on_in_the_backend(api: TestClient) -> None:
+    service = api.app.dependency_overrides[get_evaluation_service]()
+    api.app.dependency_overrides[get_evaluation_service] = lambda: service  # one, as in the app
+    with api as client:  # one event loop, so that the run outlives the request that started it
+        assert client.get("/evaluation/runs/current").json() is None
+        assert client.post("/evaluation/runs", json={"mode": "search"}).status_code == 202
+        progress = finished(client)
+        assert sorted(progress["results"]) == ["0", "1", "2"] and progress["error"] is None
+        assert client.get("/evaluation").json()["history"][0]["asked"] == 3
+
+
+def test_a_run_reports_why_it_ended_and_only_one_runs_at_a_time(api: TestClient,
+                                                                monkeypatch: pytest.MonkeyPatch) -> None:
+    service = api.app.dependency_overrides[get_evaluation_service]()
+    api.app.dependency_overrides[get_evaluation_service] = lambda: service
+    held = asyncio.Event()
+
+    async def slow(number: int, *args: object) -> None:
+        await held.wait()
+        raise RuntimeError("the model is away")
+
+    monkeypatch.setattr(service, "run", slow)
+    with api as client:
+        client.post("/evaluation/runs", json={"mode": "search"})
+        assert client.post("/evaluation/runs", json={"mode": "search"}).status_code == 409
+        client.portal.call(held.set)
+        progress = finished(client)
+        assert (progress["error"], progress["failed_question"]) == ("the model is away", 0)
+        assert client.delete("/evaluation/runs/current").json()["stopped"] is False  # it had already ended
+
+
+def test_an_interrupted_run_is_continued_without_asking_again(api: TestClient, sent: list) -> None:  # noqa: F811
+    service = api.app.dependency_overrides[get_evaluation_service]()
+    api.app.dependency_overrides[get_evaluation_service] = lambda: service
+    with api as client:
+        client.post("/evaluation/run", json={"question_id": 0, "mode": "answer", "run_id": "cut"})
+        assert client.get("/evaluation").json()["resumable"] == {"answer": 2}
+        response = client.post("/evaluation/runs", json={"mode": "answer", "resume": True})
+        assert response.json()["run_id"] == "cut"
+        assert sorted(finished(client)["results"]) == ["0", "1", "2"]
+        assert len(sent) == 3  # one each: the first was not asked again
+        overview = client.get("/evaluation").json()
+        assert [run["asked"] for run in overview["history"]] == [3] and overview["resumable"] == {}
+        assert client.post("/evaluation/runs", json={"mode": "answer", "resume": True}).status_code == 409
+
+
+def test_a_past_run_gives_back_all_its_results(api: TestClient, sent: list) -> None:  # noqa: F811
+    for run_id, numbers in (("first", [0]), ("second", [0, 1])):
+        for number in numbers:
+            api.post("/evaluation/run", json={"question_id": number, "mode": "answer", "run_id": run_id})
+    assert [run["id"] for run in api.get("/evaluation").json()["history"]] == ["second", "first"]
+    detail = api.get("/evaluation/history/first").json()
+    assert detail["run"]["asked"] == 1 and list(detail["results"]) == ["0"] and detail["results"]["0"]["answer"]
+    assert sorted(api.get("/evaluation/history/second").json()["results"]) == ["0", "1"]
+    assert api.get("/evaluation/history/none").status_code == 404
+
+
+def test_facts_shown_on_screen_are_looked_for_in_the_frame_descriptions(
+        api: TestClient, sent: list, tmp_path: Path) -> None:  # noqa: F811
+    path = tmp_path / "data" / "test_videos" / "multi" / "truth.json"
+    truth = json.loads(path.read_text())
+    truth["questions"] += [{"kind": "visual", "question": f"shown {text}", "answer": text, "expect": [], "needs": [],
+                            "screen": text, "shown_in": "bread"} for text in ("3°C", "£486", "Sam")]
+    path.write_text(json.dumps(truth))
+    frames = [{"start": 0, "end": 1, "description": "A fridge. On screen: 3°C"},
+              {"start": 1, "end": 2, "description": "Samples cost 13°C or £4860"}]  # near misses do not count
+    target = tmp_path / "data" / "frames" / f"{BREAD}.json"
+    target.parent.mkdir(exist_ok=True)
+    target.write_text(json.dumps(frames))
+    bread = next(v for v in api.get("/evaluation").json()["videos"] if v["name"] == "bread")
+    assert (bread["frames"], bread["shown_needed"], bread["shown_found"]) == (2, 3, 1)

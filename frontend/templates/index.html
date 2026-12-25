@@ -40,31 +40,42 @@
         <section id="evaluationView" class="card hidden">
             <div class="eval-controls">
                 <label>Run
-                    <select id="evalMode" onchange="showEvaluationResults()">
+                    <select id="evalMode" onchange="showLatest()">
                         <option value="search">Search only: nothing is sent</option>
                         <option value="answer">Ask the model too: uses your key</option>
                         <option value="judge">A judge model also grades it: twice the calls</option>
                     </select>
                 </label>
                 <button id="evalRunAll" class="btn-primary" onclick="runAllQuestions()">Run all</button>
+                <button id="evalContinue" class="btn-secondary hidden" onclick="runAllQuestions(true)">Continue</button>
                 <button id="evalStop" class="btn-secondary" onclick="stopEvaluation()" disabled>Stop</button>
                 <button class="btn-small" onclick="loadEvaluation()">↻ Refresh</button>
                 <span id="evalCalls"></span>
                 <span id="evalEstimate"></span>
             </div>
             <p id="evalMessage" class="eval-message"></p>
-            <h3>Videos and transcription</h3>
-            <table class="eval-table"><tbody id="evalVideos"></tbody></table>
-            <h3>Score</h3>
+            <h3>Run history</h3>
+            <div class="eval-history"><table class="eval-table"><tbody id="evalHistory"></tbody></table></div>
+            <p id="evalShowing" class="eval-showing hidden">
+                <span id="evalShowingText"></span>
+                <button class="btn-small" onclick="showLatest()">Back to the latest results</button>
+            </p>
+            <h3>End to end: was the answer right?</h3>
+            <p class="eval-expected">Needs both the search and the model to work.</p>
             <table class="eval-table"><tbody id="evalScore"></tbody></table>
-            <h3>Retrieval</h3>
+            <table class="eval-table"><tbody id="evalEndToEnd"></tbody></table>
+            <h3>Processing: did the videos get read correctly?</h3>
+            <p class="eval-expected">The library as it is now, whichever run is shown.</p>
+            <table class="eval-table"><tbody id="evalProcessing"></tbody></table>
+            <table class="eval-table"><tbody id="evalVideos"></tbody></table>
+            <h3>Retrieval: did the search find what was needed?</h3>
+            <table class="eval-table"><tbody id="evalContext"></tbody></table>
+            <p class="eval-expected">Ranking of the matches, before neighbouring lines are added:</p>
             <table class="eval-table"><tbody id="evalRetrieval"></tbody></table>
-            <h3>Answer quality</h3>
+            <h3>Generation and grounding: did the model stick to what it was given?</h3>
             <table class="eval-table"><tbody id="evalJudge"></tbody></table>
             <h3>Latency and cost</h3>
             <table class="eval-table"><tbody id="evalCosts"></tbody></table>
-            <h3>Run history</h3>
-            <table class="eval-table"><tbody id="evalHistory"></tbody></table>
             <h3>Sample questions</h3>
             <div id="evalQuestions"></div>
         </section>
