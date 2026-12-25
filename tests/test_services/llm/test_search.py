@@ -36,14 +36,14 @@ def search(folder: Path, lines: list, question: str, k: int = 3) -> list:
 
 def test_the_next_line_comes_with_a_match(tmp_path: Path) -> None:
     best = search(tmp_path, LINES, "why is my crumb dense", k=1)
-    assert best == [{"start": 0, "end": 10, "lines": 2, "text": "a dense crumb usually means the starter was weak"}]
+    assert best[0]["lines"] == 3 and best[0]["text"].startswith("a dense crumb usually means the starter was weak")
 
 
 def test_matches_that_share_lines_are_joined_without_repeating(tmp_path: Path) -> None:
     found = search(tmp_path, LINES, "starter was weak thank you")
     text = " ".join(e["text"] for e in found)
     assert all(text.count(line) <= 1 for line in LINES)
-    assert sum(e["lines"] for e in found) <= 6
+    assert sum(e["lines"] for e in found) <= 12
     for first in found:  # joined excerpts neither overlap nor touch
         assert all(first is other or first["end"] < other["start"] or other["end"] < first["start"] for other in found)
 
@@ -68,3 +68,11 @@ def test_an_index_from_an_older_version_is_built_again(tmp_path: Path) -> None:
         return before, await repository(tmp_path).vector_store_exists(VIDEO)
 
     assert asyncio.run(run()) == (False, True)
+
+
+def test_the_lines_around_a_match_are_sent_with_it(tmp_path: Path) -> None:
+    lines = ["hello", "where do the beans come from", "good question", "mostly colombia", "goodbye"]
+    best = search(tmp_path, lines, "where do the beans come from good question", k=1)
+    # the matched chunk is lines 2 and 3; the one before and the one after come too
+    assert best == [{"start": 0, "end": 20, "lines": 4,
+                     "text": "hello where do the beans come from good question mostly colombia"}]

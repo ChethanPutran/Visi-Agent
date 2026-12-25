@@ -16,7 +16,8 @@ Keep one index per video and merge the results at question time.
 
 Built as above, with these choices:
 
-- The five best matches across the videos are kept. Each index stores pairs of transcript lines, as for one video.
+- The fifteen best matches across the videos are kept (three for one video). Each index stores pairs of transcript lines, and
+  a match is sent with one line on each side of it, so that an answer is not cut off from its question.
 - The list of videos used, left out or not yet processed is added to the answer by the program, not left to the model.
 - The gate refuses the call if any video in it is Private. It counts as one call, and each video sent is logged.
 - Video file names are sent with the excerpts, as labels.
