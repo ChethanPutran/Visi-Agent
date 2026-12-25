@@ -78,3 +78,20 @@ def test_a_video_with_only_sounds_can_be_searched(tmp_path: Path) -> None:
         return VideoSearchTool(await repo.get_vector_store(video_id)).excerpts("what is heard")
 
     assert [(e["start"], e["end"], e["text"]) for e in asyncio.run(run())] == [(0, 10, "(heard) Siren")]
+
+
+def test_what_was_shown_is_not_crowded_out_by_speech() -> None:
+    from types import SimpleNamespace
+
+    class Ranked:
+        """Speech matches better than the one frame description."""
+
+        def similarity_search(self, query: str, k: int) -> list:
+            speech = [SimpleNamespace(metadata={"type": "transcript", "lines": [[n, n, n + 1, "menus"]]})
+                      for n in (0, 10, 20, 30)]
+            seen = SimpleNamespace(metadata={"type": "visual", "lines": [[1000, 67, 71, "(seen) Menus: Sam"]]})
+            return speech + [seen]
+
+    found = VideoSearchTool(Ranked()).excerpts("who is in charge of the menus")
+
+    assert [e["text"] for e in found] == ["menus", "menus", "menus", "(seen) Menus: Sam"]
