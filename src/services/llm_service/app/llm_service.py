@@ -39,7 +39,7 @@ class CannotLook(Exception):
 
 # A question about what differs from the version before, rather than about something changing in the video
 ABOUT_CHANGES = re.compile(r"\b(changed|changes|differen(t|ce|ces)|edit(ed|s)?|new version|old version|previous version|"
-                           r"earlier version|updated)\b", re.IGNORECASE)
+                           r"earlier version|updated|(was|were|been|got) (removed|added|deleted|cut|taken out))\b", re.IGNORECASE)
 
 
 class NothingToSearch(Exception):
