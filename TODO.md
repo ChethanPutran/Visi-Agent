@@ -47,7 +47,8 @@ Requirements are never removed; work that does not fit this project stays under 
     - [ ] Try it with a real microphone.
 
 ## Release 3
-14. [ ] Online item search, R13 ([D05](docs/design/d05-visual-and-sound.md)).
+14. [x] Online item search, R13 ([D05](docs/design/d05-visual-and-sound.md)): a boxed item is described and linked to
+    shop searches. Comparing pictures and showing prices needs a search service (Future work).
 15. [ ] Private face matching, R18 ([D06](docs/design/d06-people-and-entities.md)); needs access control, which does not exist yet ([D08](docs/design/d08-security-and-quality.md)).
 16. [ ] Entity memory, R19.
 

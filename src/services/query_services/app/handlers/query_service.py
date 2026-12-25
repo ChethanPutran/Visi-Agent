@@ -1,3 +1,4 @@
+import base64
 from datetime import datetime
 from typing import Dict, Any, List
 
@@ -98,6 +99,11 @@ class QueryService:
         if video_id:
             await self._save_exchange(video_id, question, self._reply(result["answer"], result["sources"], frames=True))
         return result
+
+    async def find_item(self, video_id: str, at: float, box: dict) -> dict:
+        found = await self.llm_service.find_item(video_id, at, box)
+        data = base64.b64encode(found["picture"]).decode("ascii")
+        return {**found, "picture": f"data:image/jpeg;base64,{data}"}
 
     async def recreate(self, source: dict, video_id: str | None) -> dict:
         result = await self.llm_service.recreate(source["video_id"], source["start"], source["end"])

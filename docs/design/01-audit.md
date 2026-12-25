@@ -20,6 +20,9 @@ A Flask page (port 5000) calls a FastAPI service (port 8000), which processes vi
 **Privacy.** Each video is Private, Text only or Full, and Private by default. Only the outbound gate lets a call reach
 a model, within a daily limit set in the Settings tab. Frames are sent only for Full videos. A Private video gets matching transcript excerpts and no summary.
 
+**Finding an item.** A box drawn on the picture of a Full video is described by the frame-reading model, with faces found
+on this computer painted black first, and linked to searches in three shops.
+
 **Question flow.** The API loads the video’s own FAISS index, building it from the transcript on first use. A greeting or thanks gets a fixed reply. Otherwise, if the gate allows it, the model is first asked whether the videos are needed; if they are, the API sends the closest transcript excerpts with the question and chat. The index holds neighbouring segments in pairs, the three best pairs are taken, each with one segment on either side, and those that touch are joined, so at most twelve segments are sent. An index made by an older version is built again on first use. For a question about a video the excerpts are always attached, because the model was seen answering without searching and inventing content.
 
 **Questions across videos.** With no video selected, the page asks across the library. The thirty best matches from all

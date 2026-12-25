@@ -12,8 +12,10 @@ from src.services.llm_service.app.agent.core.local_agent import LocalAgent
 from src.services.llm_service.app.agent.tools.video_search import rank_across, search_across
 from src.services.llm_service.app import judge as judging
 from src.services.llm_service.app import cite as citing
+from src.services.llm_service.app import find_item as finding
 from src.services.llm_service.app import recreate, second_look, vision
 from src.services.video_processing.app.processors import versions
+from src.services.video_processing.app.processors.chunker import frame_at
 from src.services.llm_service.app.gate import DailyLimitReached, OutboundGate, Usage
 from src.services.llm_service.app.models import answer_model_name, chat_model, vision_model_name
 from src.services.llm_service.app import models
@@ -454,6 +456,33 @@ class LLMService:
         with self.gate.sending(sent, what, full=True):
             answer = await second_look.ask(model, question, frames, names, " ".join(speech).strip())
         return {"answer": answer, "sources": [part for part in parts if part["video_id"] in sent]}
+
+    async def find_item(self, video_id: str, at: float, box: Dict[str, float]) -> Dict[str, Any]:
+        """Describe the boxed part of one frame, and link to searches for it. Only a Full video sends it."""
+        metadata = await self.video_repo.get_video_metadata(video_id)
+        if metadata is None:
+            raise UnknownVideo(f"There is no video {video_id}. Refresh the library and try again.")
+        if not self.gate.allows_frames(video_id):
+            raise CannotLook("Only videos set to Full send frames. Change the video's setting and try again.")
+        if self._mock:
+            raise CannotLook("Mock mode is on, so no model can look at the frames.")
+        if not vision_model_name():
+            raise CannotLook("Choose a model for reading frames in the Settings tab.")
+        if self.gate.remaining() == 0:
+            raise CannotLook(f"Daily limit of {self.gate.daily_limit} model calls reached, so nothing was sent.")
+
+        try:
+            frame = await asyncio.to_thread(frame_at, metadata.storage_path, at, finding.FRAME_WIDTH)
+        except RuntimeError:
+            raise CannotLook("There is no picture at that time.")
+        try:
+            picture = await asyncio.to_thread(finding.crop, frame, box)
+        except finding.NothingToSend as e:
+            raise CannotLook(str(e))
+        model = chat_model(vision_model_name(), [self.gate.handler], reasoning=models.reasoning_level("vision"))
+        with self.gate.sending(video_id, "a part of one video frame", full=True):
+            item = await finding.describe(model, picture)
+        return {**item, "links": finding.links(item["search"]), "picture": picture}
 
     async def recreate(self, video_id: str, start: float, end: float) -> Dict[str, Any]:
         """Rebuild what one part of a video shows. Only a video set to Full sends the frame."""

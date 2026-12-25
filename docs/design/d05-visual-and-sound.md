@@ -2,7 +2,8 @@
 
 Purpose: decide how pictures and sound are indexed, recreated and used to find items online (R9, R10, R11, R13).
 
-Status: visual indexing built for Full videos, sounds named locally for every video, and recreation on request; tone and other local tools are design
+Status: visual indexing built for Full videos, sounds named locally for every video, recreation and item search on
+request; tone and other local tools are design
 
 ## Visual, sound and recreating content
 
@@ -77,11 +78,18 @@ A user can point to something in a video, such as a dress, and get similar produ
 > **User:** I like the dress the woman in red is wearing. Can you find it online?\
 **System:** Here is the frame at 0:42. Is this the one?
 
-1. Identify the person from a description, a user-given label or a click on the frame.
-2. Pick a sharp frame showing the whole item, and ask the user to confirm it.
-3. Detect the item and crop it.
-4. Send the crop to a visual product search service, which is still to be chosen.
-5. Show similar items with links, prices and sources.
+As built (step 14):
+
+1. In the Watch player the user pauses, chooses **Find an item** and drags a box around the item. Drawing the box is the
+   confirmation, so nobody is identified from a description or a face.
+2. The frame is read again at up to 1920 pixels wide. Faces are found on this computer (YuNet) and painted black. If
+   they cannot be checked for, or the box is mostly a face, nothing is sent.
+3. Only the boxed part goes to the frame-reading model, through the outbound gate, for videos set to Full.
+4. The model describes the item and gives search words. The program builds links to Google Shopping, Amazon and
+   Flipkart from those words; no address from a model or a video is used. Nothing is saved.
+
+A visual product search service, which would compare the pictures themselves and give prices, is Future work: it needs
+a paid service and a key.
 
 - Results are usually similar items. Do not call one an exact match without evidence.
 - Blur, lighting and partial views weaken results.

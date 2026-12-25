@@ -961,6 +961,7 @@ function toggleWatch() {
     if (!player.classList.contains("hidden")) return leaveWatching();
     player.src = `${API_BASE}/videos/${encodeURIComponent(VIDEO_ID)}/file`;
     player.classList.remove("hidden");
+    document.getElementById("findItemBtn")?.classList.remove("hidden");
     WATCHING = player;
     player.play().catch(() => {}); // the controls are there if the browser does not start it
 }
@@ -973,6 +974,7 @@ function leaveWatching() {
         player.removeAttribute("src");
         player.classList.add("hidden");
     }
+    document.getElementById("findItemBtn")?.classList.add("hidden");
     WATCHING = null;
     setMoment(null);
 }
@@ -993,6 +995,100 @@ function setMoment(moment) {
         const at = `${Math.floor(moment.at / 60)}:${String(Math.floor(moment.at % 60)).padStart(2, "0")}`;
         chip.querySelector("span").textContent = `About the picture at ${at}`;
     }
+}
+
+/** The box dragged from one point to another, in fractions of the picture. */
+function boxBetween(from, to, area) {
+    const within = (value, size) => Math.min(Math.max(value / size, 0), 1);
+    const [x1, x2] = [from.x, to.x].map(x => within(x - area.left, area.width)).sort((a, b) => a - b);
+    const [y1, y2] = [from.y, to.y].map(y => within(y - area.top, area.height)).sort((a, b) => a - b);
+    return { x: x1, y: y1, width: x2 - x1, height: y2 - y1 };
+}
+
+// The picture on screen, to draw a box on. Nothing is sent until the button under it is pressed.
+function findItem() {
+    const moment = onScreen();
+    if (!moment) return;
+    document.getElementById("watchPlayer").pause();
+    DETAILS_ID = null;
+    document.getElementById("detailsTitle").textContent = "Find an item online";
+    document.getElementById("details").classList.remove("hidden");
+
+    const stage = made("div");
+    stage.className = "item-stage";
+    const picture = made("img");
+    picture.src = `${API_BASE}/videos/${encodeURIComponent(moment.video_id)}/frame?at=${moment.at}&width=1280`;
+    picture.alt = "The picture to choose an item from";
+    picture.draggable = false;
+    const outline = made("div");
+    outline.className = "item-box hidden";
+    stage.append(picture, outline);
+    const send = made("button", "Find this online");
+    send.className = "btn-primary";
+    send.disabled = true;
+    const results = made("div");
+
+    let from = null, box = null;
+    const drag = event => {
+        if (!from) return;
+        box = boxBetween(from, { x: event.clientX, y: event.clientY }, picture.getBoundingClientRect());
+        for (const [side, value] of [["left", box.x], ["top", box.y], ["width", box.width], ["height", box.height]]) {
+            outline.style[side] = `${value * 100}%`;
+        }
+        outline.classList.remove("hidden");
+        send.disabled = !(box.width > 0.01 && box.height > 0.01);
+    };
+    stage.onpointerdown = event => {
+        event.preventDefault();
+        stage.setPointerCapture?.(event.pointerId);
+        from = { x: event.clientX, y: event.clientY };
+    };
+    stage.onpointermove = drag;
+    stage.onpointerup = event => { drag(event); from = null; };
+
+    send.onclick = async () => {
+        send.disabled = true;
+        results.replaceChildren(made("p", "Looking..."));
+        try {
+            const res = await fetch(`${API_BASE}/query/find-item`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ video_id: moment.video_id, at: moment.at, box })
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "No response received.");
+            showItem(results, data);
+        } catch (e) {
+            results.replaceChildren(made("p", e.message || "Error connecting to Visi-Agent."));
+        }
+        send.disabled = false;
+    };
+
+    document.getElementById("detailsBody").replaceChildren(
+        made("p", "Drag a box around the item. Only the boxed part is sent to the model that reads frames, " +
+                  "with any face that is found painted black."),
+        stage, send, results);
+}
+
+function showItem(results, data) {
+    const sent = made("img");
+    sent.className = "item-sent";
+    sent.src = data.picture;
+    sent.alt = "The part that was sent";
+    const links = data.links.map(link => {
+        const anchor = made("a", `Search ${link.name}`);
+        anchor.href = link.url;
+        anchor.target = "_blank";
+        anchor.rel = "noopener noreferrer";
+        return anchor;
+    });
+    const list = made("p");
+    list.className = "item-links";
+    list.append(...links);
+    results.replaceChildren(
+        made("h4", "What was sent"), sent, made("p", data.description),
+        ...(links.length ? [list, made("p", `Searching for "${data.search}". These usually find similar items, not ` +
+            "the same one. A link sends those words to that shop when you open it.")] : []));
 }
 
 // Answered from that one frame and the speech around it
