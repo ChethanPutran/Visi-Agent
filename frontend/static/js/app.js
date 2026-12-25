@@ -62,11 +62,16 @@ async function loadChatHistory(videoId) {
         container.innerHTML = "";
 
         if (data.history && data.history.length > 0) {
+            let asked = "";
             data.history.forEach(msg => {
                 // Determine if message is AI or User based on your backend schema
                 // Assuming schema: { role: "user" | "assistant", content: "..." }
                 const isAi = (msg.role === "assistant" || msg.role === "ai");
-                appendMessage(msg.content, isAi);
+                if (!isAi) asked = msg.content;
+                const shown = appendMessage(msg.frames ? `From the frames: ${msg.content}` : msg.content, isAi);
+                if (msg.sources) {
+                    showEvidence(shown.querySelector(".message-content"), msg.sources, msg.frames ? "" : asked);
+                }
             });
         } else {
             // If no history exists, show the default welcome
@@ -649,7 +654,7 @@ async function handleSendMessage() {
         const data = await res.json();
         const problem = typeof data.detail === "string" ? data.detail : "No response received.";
         contentDiv.innerText = data.answer || problem;
-        showEvidence(contentDiv, data.sources || []);
+        showEvidence(contentDiv, data.sources || [], question);
     } catch (e) { contentDiv.innerText = "Error connecting to Visi-Agent."; }
 }
 
@@ -676,7 +681,7 @@ function appendMessage(text, isAi) {
 }
 
 // The parts of the videos the answer was given, each with the picture from the middle of it
-function showEvidence(content, sources) {
+function showEvidence(content, sources, question) {
     if (!sources.length) return;
     const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
     const list = document.createElement("div");
@@ -702,6 +707,42 @@ function showEvidence(content, sources) {
         list.appendChild(link);
     }
     content.appendChild(list);
+    if (question) addSecondLook(list, sources, question);
+}
+
+// Send the frames of these parts to a model with the question. It costs a model call, so only when asked
+function addSecondLook(list, sources, question) {
+    const chat = VIDEO_ID;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "Look at the frames";
+    button.title = "Sends frames of these parts to the model: one model call, for videos set to Full";
+    const problem = document.createElement("p");
+    button.onclick = async () => {
+        button.disabled = true;
+        problem.textContent = "Looking...";
+        try {
+            const res = await fetch(`${API_BASE}/query/look`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ question, sources: sources.slice(0, 6), video_id: chat })
+            });
+            const data = await res.json();
+            if (!data.answer) {
+                problem.textContent = typeof data.detail === "string" ? data.detail : "No response received.";
+                button.disabled = false;
+                return;
+            }
+            problem.textContent = "";
+            if (VIDEO_ID !== chat) return; // another chat is open now; this one has it saved
+            const reply = appendMessage(`From the frames: ${data.answer}`, true);
+            showEvidence(reply.querySelector(".message-content"), data.sources);
+        } catch (e) {
+            problem.textContent = "Error connecting to Visi-Agent.";
+            button.disabled = false;
+        }
+    };
+    list.append(button, problem);
 }
 
 function resetChat() {

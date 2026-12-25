@@ -24,7 +24,7 @@ Duplicate detection (R5) and multi-video questions (R8) are built, and visual qu
 | R6 | Reprocess only the changed parts of an edited video | Release 2 |
 | R7 | Say what changed from an earlier version | Release 2 |
 | R8 | Answer questions across several videos | Working; no follow-ups yet |
-| R9 | Answer visual questions | Release 1; frames of Full videos are described and searched, answers show their times and frames, not yet measured, no second look at frames |
+| R9 | Answer visual questions | Release 1; frames of Full videos are described and searched, answers show their times and frames and can be checked against the frames; not yet measured |
 | R10 | Answer questions about tone and sound | Release 1 |
 | R11 | Recreate tables, images and diagrams shown in a video | Release 2 |
 | R12 | Work with live video | Future work |

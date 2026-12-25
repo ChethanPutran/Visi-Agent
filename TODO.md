@@ -28,7 +28,8 @@ Requirements are never removed; work that does not fit this project stays under 
    - [ ] Index sound and music, R10.
 8. [ ] Look again at frames, with timestamped evidence, R9.
    - [x] Answers show the parts of the video they were given, with a frame of each.
-   - [ ] Send the original frames to the model again for detailed questions.
+   - [x] Send the original frames to the model again, on request.
+   - [ ] Measure those answers with a real model.
 
 ## Release 2
 9. [ ] Partial re-indexing, R6 ([D03](docs/design/d03-duplicates-and-versions.md)).

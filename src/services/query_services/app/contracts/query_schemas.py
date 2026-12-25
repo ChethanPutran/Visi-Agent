@@ -201,8 +201,20 @@ class AnalysisRequest(BaseVideoQuery):
 class VideoExcerpt(BaseModel):
     """A part of a video an answer was based on, in seconds"""
     video_id: str
-    start: float
-    end: float
+    start: float = Field(ge=0, allow_inf_nan=False)
+    end: float = Field(ge=0, allow_inf_nan=False)
+
+
+class LookRequest(BaseModel):
+    """Schema for a second look at the frames behind an answer"""
+    question: str = Field(..., min_length=1, max_length=2000)
+    sources: List[VideoExcerpt] = Field(..., min_length=1, max_length=20)
+    video_id: Optional[str] = Field(None, description="The video whose chat the answer belongs to")
+
+
+class LookResponse(BaseModel):
+    answer: str
+    sources: List[VideoExcerpt]
 
 
 class VideoQueryResponse(BaseModel):
