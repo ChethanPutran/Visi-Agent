@@ -5,7 +5,7 @@ A call made outside `sending()` is refused.
 """
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import Any, Iterator, Optional, Tuple
+from typing import Any, Iterator, Optional, Sequence, Tuple, Union
 
 from langchain_core.callbacks import BaseCallbackHandler
 
@@ -15,8 +15,8 @@ from src.shared.storage.repository.catalogue import Catalogue
 
 logger = get_logger(__name__)
 
-# (video ID, what kind of data) for the request being made
-_sending: ContextVar[Optional[Tuple[str, str]]] = ContextVar("sending", default=None)
+# (video IDs, what kind of data) for the request being made
+_sending: ContextVar[Optional[Tuple[Tuple[str, ...], str]]] = ContextVar("sending", default=None)
 
 
 class NotAllowed(Exception):
@@ -41,9 +41,10 @@ class OutboundGate:
         return max(self.daily_limit - self.catalogue.calls_today(), 0)
 
     @contextmanager
-    def sending(self, video_id: str, what: str) -> Iterator[None]:
-        """Model calls made inside are for this video, and send this kind of data."""
-        token = _sending.set((video_id, what))
+    def sending(self, video_ids: Union[str, Sequence[str]], what: str) -> Iterator[None]:
+        """Model calls made inside are for these videos, and send this kind of data."""
+        ids = (video_ids,) if isinstance(video_ids, str) else tuple(video_ids)
+        token = _sending.set((ids, what))
         try:
             yield
         finally:
@@ -54,12 +55,16 @@ class OutboundGate:
         context = _sending.get()
         if context is None:
             raise NotAllowed("A model call was made without a policy check")
-        video_id, what = context
-        if not self.allows(video_id):
-            raise NotAllowed(f"Video {video_id} is private")
-        if not self.catalogue.record_call(video_id, what, self.daily_limit):
+        video_ids, what = context
+        if not video_ids:
+            raise NotAllowed("A model call was made for no video")
+        for video_id in video_ids:
+            if not self.allows(video_id):
+                raise NotAllowed(f"Video {video_id} is private")
+        if not self.catalogue.record_call(video_ids, what, self.daily_limit):
             raise DailyLimitReached(f"Daily limit of {self.daily_limit} model calls reached")
-        logger.info(f"Sending {what} of video {video_id} to the model ({self.remaining()} calls left today)")
+        logger.info(f"Sending {what} of video {', '.join(video_ids)} to the model "
+                    f"({self.remaining()} calls left today)")
 
 
 class _GateHandler(BaseCallbackHandler):

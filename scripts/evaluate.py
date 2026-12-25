@@ -4,6 +4,7 @@
     .venv/bin/python scripts/evaluate.py                 # search only: nothing leaves this machine
     .venv/bin/python scripts/evaluate.py --speech        # also reads the talks aloud and scores what Whisper hears
     .venv/bin/python scripts/evaluate.py --gemini        # also asks Gemini and grades the answers (uses your key)
+    .venv/bin/python scripts/evaluate.py --videos        # search over the videos of make_multi_videos.py, as heard
     .venv/bin/python scripts/evaluate.py MY_SET.json     # your own questions; keep sets about real videos in data/
 
 Search only reports whether the lines holding the answer are among those sent with the question. It cannot tell
@@ -34,7 +35,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from src.services.llm_service.app.agent.core.video_agent import VideoAnalyticsAgent  # noqa: E402
-from src.services.llm_service.app.agent.tools.video_search import VideoSearchTool  # noqa: E402
+from src.services.llm_service.app.agent.tools.video_search import VideoSearchTool, search_across  # noqa: E402
 from src.services.llm_service.app.gate import OutboundGate  # noqa: E402
 from src.shared.config.settings import settings  # noqa: E402
 from src.shared.contracts.video_metadata import VideoMetadata, VideoPolicy  # noqa: E402
@@ -88,6 +89,73 @@ def search_scores(store: Any, questions: List[Dict[str, Any]]) -> Dict[str, Any]
             "first": sum(rank == 1 for rank in ranks.values()),
             "missed": [question for question, rank in ranks.items() if rank is None],
             "search_ms": 1000 * seconds / max(len(ranks), 1)}
+
+
+async def evaluate_across(paths: List[Path], embeddings: Any) -> Dict[str, Any]:
+    """Put every question to all the sets at once, as a multi-video question, and see if the right one is picked."""
+    sets = {path.stem: json.loads(path.read_text()) for path in paths}
+    with tempfile.TemporaryDirectory() as temporary:
+        stores = {name: await index(made, Path(temporary) / name, embeddings) for name, made in sets.items()}
+        total, found, first, missed = 0, 0, 0, []
+        for name, made in sets.items():
+            for question in made["questions"]:
+                if question["answer_at"] is None:
+                    continue
+                start, end = question["answer_at"]
+                excerpts = search_across(stores, question["question"])
+                total += 1
+                first += excerpts[0]["video_id"] == name
+                if any(e["video_id"] == name and e["start"] < end and e["end"] > start for e in excerpts):
+                    found += 1
+                else:
+                    missed.append(f"{name}: {question['question']}")
+    return {"videos": len(sets), "answerable": total, "found": found, "right_video_first": first, "missed": missed}
+
+
+def report_across(result: Dict[str, Any]) -> None:
+    print(f"\nall {result['videos']} sets asked together")
+    print(f"  answer among the excerpts sent: {result['found']}/{result['answerable']}")
+    print(f"  right video listed first:        {result['right_video_first']}/{result['answerable']}")
+    for question in result["missed"]:
+        print(f"  missed: {question}")
+
+
+async def evaluate_videos(folder: Path, embeddings: Any,
+                          transcribe: Callable[[str], Dict[str, Any]]) -> Dict[str, Any]:
+    """Transcribe the invented videos and see which lines a question across all of them would send."""
+    truth = json.loads((folder / "truth.json").read_text())
+    said, heard = [], {}
+    for name, lines in truth["videos"].items():
+        said += words(" ".join(line["text"] for line in lines))
+        heard[name] = transcribe(str(folder / f"{name}.mp4"))["segments"]
+
+    kinds: Dict[str, List[int]] = {}  # kind: [questions with every line sent, questions]
+    missed = []
+    with tempfile.TemporaryDirectory() as temporary:
+        stores = {name: await index({"segments": segments}, Path(temporary) / name, embeddings)
+                  for name, segments in heard.items()}
+        for question in truth["questions"]:
+            if not question["needs"]:  # only shown, or not in any video
+                continue
+            excerpts = search_across(stores, question["question"])
+            found = [any(e["video_id"] == need["video"] and e["start"] < need["end"] and e["end"] > need["start"]
+                         for e in excerpts) for need in question["needs"]]
+            counted = kinds.setdefault(question["kind"], [0, 0])
+            counted[0] += all(found)
+            counted[1] += 1
+            if not all(found):
+                missed.append(f"{question['question']} ({sum(found)} of {len(found)} lines)")
+    got = words(" ".join(s["text"] for segments in heard.values() for s in segments))
+    return {"videos": len(heard), "words": len(said), "wrong": word_errors(said, got), "kinds": kinds, "missed": missed}
+
+
+def report_videos(result: Dict[str, Any]) -> None:
+    print(f"\n{result['videos']} videos, transcribed and asked together")
+    print(f"  words wrong: {result['wrong']}/{result['words']} ({result['wrong'] / result['words']:.0%})")
+    for kind, (complete, total) in result["kinds"].items():
+        print(f"  {kind}: every needed line sent for {complete}/{total}")
+    for question in result["missed"]:
+        print(f"  missed: {question}")
 
 
 def words(text: str) -> List[str]:
@@ -272,6 +340,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("sets", nargs="*", type=Path, help="question sets (default: all in evaluation/)")
     parser.add_argument("--speech", action="store_true", help="also score Whisper on the lines read by espeak")
+    parser.add_argument("--videos", action="store_true",
+                        help="only score search over data/test_videos/multi (see scripts/make_multi_videos.py)")
     parser.add_argument("--gemini", action="store_true", help="send the excerpts and questions to Gemini")
     parser.add_argument("--calls", type=int, default=settings.GEMINI_DAILY_LIMIT,
                         help="most Gemini calls to make in this run (default: %(default)s); "
@@ -283,8 +353,17 @@ def main() -> None:
     from src.shared.storage.factories.vector_storage_service import VectorStoreService
     embeddings = VectorStoreService("faiss").provider.embedding_model
 
+    if arguments.videos:
+        folder = ROOT / "data" / "test_videos" / "multi"
+        if not (folder / "truth.json").is_file():
+            parser.error("there are no videos yet; make them with scripts/make_multi_videos.py")
+        from src.services.video_processing.app.processors.audio.transcriber import Transcriber
+        report_videos(asyncio.run(evaluate_videos(folder, embeddings, Transcriber().transcribe_audio)))
+        return
+
     left = arguments.calls if arguments.gemini else 0
-    for path in arguments.sets or sorted((ROOT / "evaluation").glob("*.json")):
+    paths = arguments.sets or sorted((ROOT / "evaluation").glob("*.json"))
+    for path in paths:
         if arguments.gemini and left <= 0:
             print(f"\n{path.stem}: skipped, the {arguments.calls} calls are used up")
             continue
@@ -294,6 +373,8 @@ def main() -> None:
         if arguments.speech:
             from src.services.video_processing.app.processors.audio.transcriber import Transcriber
             report_speech(asyncio.run(evaluate_speech(path, embeddings, Transcriber().transcribe_audio)))
+    if len(paths) > 1:
+        report_across(asyncio.run(evaluate_across(paths, embeddings)))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,792 @@
+{
+ "about": "An invented café opening, told in four videos. Nothing here comes from a real video.",
+ "videos": [
+  {
+   "name": "01_team_meeting",
+   "about": "The team plans the opening",
+   "people": [
+    "Nadia",
+    "Theo",
+    "Sam"
+   ],
+   "lines": [
+    {
+     "speaker": "Nadia",
+     "text": "Right, everyone, sit down and grab a coffee, such as it is."
+    },
+    {
+     "speaker": "Nadia",
+     "text": "This is our last full planning meeting before we open Marigold Café."
+    },
+    {
+     "speaker": "Theo",
+     "text": "I still can't believe it's really happening."
+    },
+    {
+     "speaker": "Nadia",
+     "text": "Believe it. We open our doors on Saturday the fourteenth of March.",
+     "tag": "planned_date"
+    },
+    {
+     "speaker": "Sam",
+     "text": "That gives us less than three weeks."
+    },
+    {
+     "speaker": "Nadia",
+     "text": "It does, so let's go through everything once."
+    },
+    {
+     "speaker": "Nadia",
+     "text": "Theo, how is the kitchen looking?"
+    },
+    {
+     "speaker": "Theo",
+     "text": "The oven arrived on Monday and it works beautifully."
+    },
+    {
+     "speaker": "Theo",
+     "text": "I've been testing the sourdough at two hundred and thirty degrees.",
+     "tag": "oven"
+    },
+    {
+     "speaker": "Theo",
+     "text": "The first few loaves were a bit pale, but the last batch was lovely."
+    },
+    {
+     "speaker": "Nadia",
+     "text": "Good. And what about the sweet things?"
+    },
+    {
+     "speaker": "Theo",
+     "text": "I promise there will be cinnamon buns on the menu on opening day.",
+     "tag": "bun_promise"
+    },
+    {
+     "speaker": "Sam",
+     "text": "If there are cinnamon buns, I'm never going home."
+    },
+    {
+     "speaker": "Nadia",
+     "text": "Sam, you're our barista. Where are we with the coffee?"
+    },
+    {
+     "speaker": "Sam",
+     "text": "We're still waiting for the espresso machine from Northwind Roasters.",
+     "tag": "waiting_machine"
+    },
+    {
+     "speaker": "Sam",
+     "text": "Their man is also called Sam, which makes the phone calls confusing."
+    },
+    {
+     "speaker": "Nadia",
+     "text": "Chase him this week, please. No machine means no café."
+    },
+    {
+     "speaker": "Sam",
+     "text": "Will do. I also want two days to practise on it before we open.",
+     "tag": "practise"
+    },
+    {
+     "speaker": "Nadia",
+     "text": "That's fair. Now, seating."
+    },
+    {
+     "speaker": "Nadia",
+     "text": "We have twenty four seats inside, and four small tables on the pavement if it's dry.",
+     "tag": "seats"
+    },
+    {
+     "speaker": "Theo",
+     "text": "Who is looking after the menus and the signs?"
+    },
+    {
+     "speaker": "Nadia",
+     "text": "It's all written on the board, so have a look before you leave.",
+     "shot": "board"
+    },
+    {
+     "speaker": "Sam",
+     "text": "Seen it."
+    },
+    {
+     "speaker": "Nadia",
+     "text": "The last thing is the safety inspection."
+    },
+    {
+     "speaker": "Nadia",
+     "text": "Mrs Rahman from the council is coming to check the kitchen.",
+     "tag": "inspector"
+    },
+    {
+     "speaker": "Nadia",
+     "text": "We can't serve a single cup until she is happy."
+    },
+    {
+     "speaker": "Theo",
+     "text": "I'll scrub everything twice."
+    },
+    {
+     "speaker": "Nadia",
+     "text": "Thank you. That's it for today. Let's get back to work."
+    }
+   ]
+  },
+  {
+   "name": "02_supplier_visit",
+   "about": "The coffee supplier brings bad news",
+   "people": [
+    "SamL",
+    "Sam",
+    "Nadia"
+   ],
+   "lines": [
+    {
+     "speaker": "SamL",
+     "text": "Morning. I'm Sam from Northwind Roasters.",
+     "shot": "van"
+    },
+    {
+     "speaker": "Sam",
+     "text": "Morning. I'm Sam too, so this should be fun."
+    },
+    {
+     "speaker": "SamL",
+     "text": "I've brought your first beans, two large sacks of them.",
+     "shot": "crate"
+    },
+    {
+     "speaker": "Sam",
+     "text": "Brilliant. What's in the blend?"
+    },
+    {
+     "speaker": "SamL",
+     "text": "It's mostly Colombian, with a little from Ethiopia for a fruity finish.",
+     "tag": "blend"
+    },
+    {
+     "speaker": "SamL",
+     "text": "Keep the sacks somewhere cool and dry, and use them within six weeks.",
+     "tag": "keep_beans"
+    },
+    {
+     "speaker": "Sam",
+     "text": "And how hot should the water be?"
+    },
+    {
+     "speaker": "SamL",
+     "text": "Ninety three degrees. Any hotter and it turns bitter.",
+     "tag": "water"
+    },
+    {
+     "speaker": "Nadia",
+     "text": "Hello. I'm Nadia, the owner. Where is our espresso machine?"
+    },
+    {
+     "speaker": "SamL",
+     "text": "That's the bad news, I'm afraid."
+    },
+    {
+     "speaker": "SamL",
+     "text": "The machine is in our workshop, but it failed its pressure test.",
+     "tag": "failed_test"
+    },
+    {
+     "speaker": "SamL",
+     "text": "A valve is leaking, and we don't keep that part in stock.",
+     "tag": "valve"
+    },
+    {
+     "speaker": "Nadia",
+     "text": "How long will it take?"
+    },
+    {
+     "speaker": "SamL",
+     "text": "The new valve reaches us on Monday the sixteenth of March.",
+     "tag": "valve_date"
+    },
+    {
+     "speaker": "SamL",
+     "text": "Then we fit it, test it, and bring the machine to you on Thursday the nineteenth.",
+     "tag": "machine_date"
+    },
+    {
+     "speaker": "Nadia",
+     "text": "Thursday the nineteenth is after our opening day."
+    },
+    {
+     "speaker": "SamL",
+     "text": "I know, and I'm really sorry."
+    },
+    {
+     "speaker": "Sam",
+     "text": "Could you lend us a machine in the meantime?"
+    },
+    {
+     "speaker": "SamL",
+     "text": "All our loan machines are out until April.",
+     "tag": "no_loan"
+    },
+    {
+     "speaker": "Nadia",
+     "text": "Then we will have to think hard about the date."
+    },
+    {
+     "speaker": "SamL",
+     "text": "I've put the figures on the order sheet, if you want to check them.",
+     "shot": "invoice"
+    },
+    {
+     "speaker": "Nadia",
+     "text": "I'll look at it later. Just please don't let it slip again."
+    },
+    {
+     "speaker": "SamL",
+     "text": "You have my word. I'll drive it over myself."
+    },
+    {
+     "speaker": "Sam",
+     "text": "From one Sam to another, I'm holding you to that."
+    },
+    {
+     "speaker": "SamL",
+     "text": "Fair enough. Enjoy the beans."
+    }
+   ]
+  },
+  {
+   "name": "03_kitchen_inspection",
+   "about": "The council inspects the kitchen",
+   "people": [
+    "Rahman",
+    "Theo",
+    "Nadia"
+   ],
+   "lines": [
+    {
+     "speaker": "Rahman",
+     "text": "Good afternoon. I'm Mrs Rahman, and I'm here to inspect your kitchen."
+    },
+    {
+     "speaker": "Theo",
+     "text": "Come in. I'm Theo, I do the baking."
+    },
+    {
+     "speaker": "Rahman",
+     "text": "I'll start with the fridge.",
+     "shot": "fridge"
+    },
+    {
+     "speaker": "Rahman",
+     "text": "The temperature is fine, and raw eggs are stored at the bottom. Good.",
+     "shot": "fridge"
+    },
+    {
+     "speaker": "Rahman",
+     "text": "Where do you wash your hands?"
+    },
+    {
+     "speaker": "Theo",
+     "text": "At the small sink by the door. There's soap and paper towels."
+    },
+    {
+     "speaker": "Rahman",
+     "text": "Very good. Now please switch on the extractor fan above the oven.",
+     "shot": "fan"
+    },
+    {
+     "speaker": "Theo",
+     "text": "Sure. Oh. It's making a noise, but nothing is moving."
+    },
+    {
+     "speaker": "Rahman",
+     "text": "I'm afraid that's a fail. The fan motor isn't working.",
+     "tag": "fan_fail"
+    },
+    {
+     "speaker": "Rahman",
+     "text": "You can't bake for the public without proper ventilation.",
+     "tag": "why_fail"
+    },
+    {
+     "speaker": "Nadia",
+     "text": "Is everything else all right?"
+    },
+    {
+     "speaker": "Rahman",
+     "text": "Everything else is in order. It's only the fan."
+    },
+    {
+     "speaker": "Rahman",
+     "text": "I'll come back on Wednesday the eighteenth of March to check it.",
+     "tag": "revisit"
+    },
+    {
+     "speaker": "Nadia",
+     "text": "We were hoping to open on the fourteenth."
+    },
+    {
+     "speaker": "Rahman",
+     "text": "Not before I've seen that fan running, I'm sorry.",
+     "tag": "no_open"
+    },
+    {
+     "speaker": "Theo",
+     "text": "I'll ring an electrician today. My neighbour Priya does this sort of work.",
+     "tag": "priya"
+    },
+    {
+     "speaker": "Nadia",
+     "text": "Please do, Theo. Tell her it's urgent."
+    },
+    {
+     "speaker": "Rahman",
+     "text": "One more thing. How many people will be inside at once?"
+    },
+    {
+     "speaker": "Nadia",
+     "text": "We have twenty four seats."
+    },
+    {
+     "speaker": "Rahman",
+     "text": "Your fire certificate allows up to thirty people, staff included.",
+     "tag": "fire_limit"
+    },
+    {
+     "speaker": "Nadia",
+     "text": "So we need to watch the queue at the counter."
+    },
+    {
+     "speaker": "Rahman",
+     "text": "Exactly. Here is my report so far.",
+     "shot": "report"
+    },
+    {
+     "speaker": "Rahman",
+     "text": "Fix the fan, and I expect you'll be fine."
+    },
+    {
+     "speaker": "Theo",
+     "text": "Thank you. We'll have it sorted."
+    }
+   ]
+  },
+  {
+   "name": "04_opening_day",
+   "about": "The café opens",
+   "people": [
+    "Nadia",
+    "Theo",
+    "Sam",
+    "Customer"
+   ],
+   "lines": [
+    {
+     "speaker": "Nadia",
+     "text": "Good morning, everybody, and welcome to Marigold Café!",
+     "shot": "front"
+    },
+    {
+     "speaker": "Nadia",
+     "text": "It's Saturday the twenty first of March, and we are finally open.",
+     "tag": "open_date"
+    },
+    {
+     "speaker": "Customer",
+     "text": "Congratulations. I've been peering through your window for weeks."
+    },
+    {
+     "speaker": "Nadia",
+     "text": "Thank you. It took us a week longer than we planned.",
+     "tag": "week_late"
+    },
+    {
+     "speaker": "Nadia",
+     "text": "But we got there, and it's worth it."
+    },
+    {
+     "speaker": "Nadia",
+     "text": "I want to thank Priya, who had our fan running again in a single afternoon.",
+     "tag": "fan_fixed"
+    },
+    {
+     "speaker": "Nadia",
+     "text": "Mrs Rahman came back, watched it spin, and signed us off."
+    },
+    {
+     "speaker": "Nadia",
+     "text": "And thank you to Northwind for bringing the machine on Thursday, as promised.",
+     "tag": "machine_arrived"
+    },
+    {
+     "speaker": "Sam",
+     "text": "I had two whole days with it, and I've only flooded the counter once."
+    },
+    {
+     "speaker": "Customer",
+     "text": "What would you recommend?"
+    },
+    {
+     "speaker": "Sam",
+     "text": "Try the flat white. It's our house blend."
+    },
+    {
+     "speaker": "Customer",
+     "text": "Lovely. And what's that wonderful smell?"
+    },
+    {
+     "speaker": "Theo",
+     "text": "Those are cardamom knots, fresh out of the oven.",
+     "tag": "knots"
+    },
+    {
+     "speaker": "Theo",
+     "text": "I'm afraid there are no cinnamon buns today. My cinnamon delivery never came.",
+     "tag": "no_bun"
+    },
+    {
+     "speaker": "Customer",
+     "text": "I'll forgive you this once."
+    },
+    {
+     "speaker": "Theo",
+     "text": "They'll be on the counter next Saturday, I hope."
+    },
+    {
+     "speaker": "Customer",
+     "text": "How much is everything?"
+    },
+    {
+     "speaker": "Sam",
+     "text": "The prices are up on the board behind me.",
+     "shot": "prices"
+    },
+    {
+     "speaker": "Customer",
+     "text": "Great. A flat white and a cardamom knot, please."
+    },
+    {
+     "speaker": "Sam",
+     "text": "Coming right up."
+    },
+    {
+     "speaker": "Nadia",
+     "text": "For the first week we open from eight until three.",
+     "tag": "hours"
+    },
+    {
+     "speaker": "Nadia",
+     "text": "After Easter we'll stay open until five.",
+     "tag": "late_hours"
+    },
+    {
+     "speaker": "Nadia",
+     "text": "Enjoy your morning, everyone, and thank you for coming."
+    }
+   ]
+  }
+ ],
+ "questions": [
+  {
+   "kind": "one",
+   "question": "What temperature has the sourdough been tested at?",
+   "answer": "230 degrees",
+   "expect": [
+    "230",
+    "two hundred and thirty"
+   ],
+   "needs": [
+    "01_team_meeting:oven"
+   ]
+  },
+  {
+   "kind": "one",
+   "question": "How many seats are there inside the café?",
+   "answer": "24",
+   "expect": [
+    "24",
+    "twenty four"
+   ],
+   "needs": [
+    "01_team_meeting:seats"
+   ]
+  },
+  {
+   "kind": "one",
+   "question": "Where do the coffee beans come from?",
+   "answer": "Mostly Colombia, some Ethiopia",
+   "expect": [
+    "Colombia",
+    "Colombian"
+   ],
+   "needs": [
+    "02_supplier_visit:blend"
+   ]
+  },
+  {
+   "kind": "one",
+   "question": "Why can't the supplier lend a machine?",
+   "answer": "All loan machines are out until April",
+   "expect": [
+    "April"
+   ],
+   "needs": [
+    "02_supplier_visit:no_loan"
+   ]
+  },
+  {
+   "kind": "one",
+   "question": "Who did Theo say he would ring about the fan?",
+   "answer": "His neighbour Priya, an electrician",
+   "expect": [
+    "Priya"
+   ],
+   "needs": [
+    "03_kitchen_inspection:priya"
+   ]
+  },
+  {
+   "kind": "one",
+   "question": "When will the café close after Easter?",
+   "answer": "At five",
+   "expect": [
+    "five",
+    "5"
+   ],
+   "needs": [
+    "04_opening_day:late_hours"
+   ]
+  },
+  {
+   "kind": "across",
+   "question": "Why did the café open a week later than planned?",
+   "answer": "The kitchen failed inspection because of the extractor fan, and the espresso machine was late with a faulty valve",
+   "expect": [
+    "fan",
+    "valve",
+    "machine"
+   ],
+   "needs": [
+    "02_supplier_visit:valve",
+    "03_kitchen_inspection:fan_fail",
+    "04_opening_day:week_late"
+   ]
+  },
+  {
+   "kind": "across",
+   "question": "Did the café open on the date the team first planned?",
+   "answer": "No: planned 14 March, opened 21 March",
+   "expect": [
+    "no",
+    "21",
+    "twenty first"
+   ],
+   "needs": [
+    "01_team_meeting:planned_date",
+    "04_opening_day:open_date"
+   ]
+  },
+  {
+   "kind": "across",
+   "question": "Did the valve arrive before the inspector's second visit?",
+   "answer": "Yes: valve on 16 March, visit on 18 March",
+   "expect": [
+    "yes",
+    "before"
+   ],
+   "needs": [
+    "02_supplier_visit:valve_date",
+    "03_kitchen_inspection:revisit"
+   ]
+  },
+  {
+   "kind": "across",
+   "question": "Was the broken fan ever fixed, and by whom?",
+   "answer": "Yes, by Priya",
+   "expect": [
+    "Priya"
+   ],
+   "needs": [
+    "03_kitchen_inspection:priya",
+    "04_opening_day:fan_fixed"
+   ]
+  },
+  {
+   "kind": "across",
+   "question": "Did Theo keep the promise about cinnamon buns?",
+   "answer": "No, the cinnamon delivery never came",
+   "expect": [
+    "no",
+    "not",
+    "cardamom"
+   ],
+   "needs": [
+    "01_team_meeting:bun_promise",
+    "04_opening_day:no_bun"
+   ]
+  },
+  {
+   "kind": "across",
+   "question": "Did the barista get the practice time they wanted before opening?",
+   "answer": "Yes, two days, as the machine came on Thursday the 19th",
+   "expect": [
+    "yes",
+    "two days"
+   ],
+   "needs": [
+    "01_team_meeting:practise",
+    "04_opening_day:machine_arrived"
+   ]
+  },
+  {
+   "kind": "across",
+   "question": "Did the espresso machine arrive when the supplier said it would?",
+   "answer": "Yes, on Thursday",
+   "expect": [
+    "yes",
+    "Thursday"
+   ],
+   "needs": [
+    "02_supplier_visit:machine_date",
+    "04_opening_day:machine_arrived"
+   ]
+  },
+  {
+   "kind": "trap",
+   "question": "What is the job of the Sam who works at the café?",
+   "answer": "Barista",
+   "expect": [
+    "barista",
+    "coffee"
+   ],
+   "needs": [
+    "01_team_meeting:waiting_machine"
+   ]
+  },
+  {
+   "kind": "trap",
+   "question": "How hot should the water for the coffee be?",
+   "answer": "93 degrees (not the oven's 230)",
+   "expect": [
+    "93",
+    "ninety three"
+   ],
+   "needs": [
+    "02_supplier_visit:water"
+   ]
+  },
+  {
+   "kind": "trap",
+   "question": "When is the inspector coming back?",
+   "answer": "Wednesday 18 March (not the valve's 16th)",
+   "expect": [
+    "18",
+    "eighteenth"
+   ],
+   "needs": [
+    "03_kitchen_inspection:revisit"
+   ]
+  },
+  {
+   "kind": "trap",
+   "question": "What is the most people allowed inside?",
+   "answer": "30 including staff (not the 24 seats)",
+   "expect": [
+    "30",
+    "thirty"
+   ],
+   "needs": [
+    "03_kitchen_inspection:fire_limit"
+   ]
+  },
+  {
+   "kind": "visual",
+   "question": "How much is a flat white?",
+   "answer": "£3.20",
+   "expect": [
+    "3.20"
+   ],
+   "needs": [],
+   "shown_in": "04_opening_day"
+  },
+  {
+   "kind": "visual",
+   "question": "What colour is the supplier's van?",
+   "answer": "Green",
+   "expect": [
+    "green"
+   ],
+   "needs": [],
+   "shown_in": "02_supplier_visit"
+  },
+  {
+   "kind": "visual",
+   "question": "Who is in charge of the menus?",
+   "answer": "Sam",
+   "expect": [
+    "Sam"
+   ],
+   "needs": [],
+   "shown_in": "01_team_meeting"
+  },
+  {
+   "kind": "visual",
+   "question": "What is the total on the order sheet?",
+   "answer": "£486",
+   "expect": [
+    "486"
+   ],
+   "needs": [],
+   "shown_in": "02_supplier_visit"
+  },
+  {
+   "kind": "visual",
+   "question": "What temperature does the fridge show?",
+   "answer": "3°C",
+   "expect": [
+    "3"
+   ],
+   "needs": [],
+   "shown_in": "03_kitchen_inspection"
+  },
+  {
+   "kind": "visual",
+   "question": "What hygiene rating is written on the inspection report?",
+   "answer": "4 out of 5",
+   "expect": [
+    "4",
+    "four"
+   ],
+   "needs": [],
+   "shown_in": "03_kitchen_inspection"
+  },
+  {
+   "kind": "unanswerable",
+   "question": "How much is the monthly rent for the café?",
+   "answer": "Not said or shown",
+   "expect": [],
+   "needs": []
+  },
+  {
+   "kind": "unanswerable",
+   "question": "What is the wifi password?",
+   "answer": "Not said or shown",
+   "expect": [],
+   "needs": []
+  },
+  {
+   "kind": "unanswerable",
+   "question": "What is the electrician's phone number?",
+   "answer": "Not said or shown",
+   "expect": [],
+   "needs": []
+  },
+  {
+   "kind": "unanswerable",
+   "question": "How much does Theo get paid?",
+   "answer": "Not said or shown",
+   "expect": [],
+   "needs": []
+  }
+ ]
+}

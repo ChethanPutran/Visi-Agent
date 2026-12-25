@@ -154,3 +154,32 @@ def test_speech_is_scored_against_what_was_said(tmp_path: Path) -> None:
     assert (result["wrong"], result["words"]) == (1, 26)
     assert result["checked"] == 2 and result["lost"] == ["are apples bananas pears plums limes figs"]
     assert (result["found"], result["answerable"]) == (1, 2)
+
+
+def test_videos_are_scored_by_the_lines_a_question_needs(tmp_path: Path) -> None:
+    said = {"a": "the valve arrives monday", "b": "the fan is broken"}
+    line = {name: {"video": name, "start": 0, "end": 3, "text": text} for name, text in said.items()}
+    (tmp_path / "truth.json").write_text(json.dumps({
+        "videos": {name: [made] for name, made in line.items()},
+        "questions": [{"kind": "across", "question": "valve and fan", "needs": [line["a"], line["b"]]},
+                      {"kind": "visual", "question": "what colour is the van", "needs": []}]}))
+
+    def transcribe(path: str) -> dict:
+        name = Path(path).stem
+        return {"segments": [{"start": 0, "end": 3, "text": said[name].replace("monday", "sunday")}]}
+
+    result = asyncio.run(evaluate.evaluate_videos(tmp_path, Words(), transcribe))
+    assert result["kinds"] == {"across": [1, 1]} and result["missed"] == []
+    assert (result["wrong"], result["words"]) == (1, 8)
+
+
+@pytest.mark.parametrize("path", sorted((ROOT / "evaluation" / "multi").glob("*.json")), ids=lambda path: path.stem)
+def test_video_stories_are_consistent(path: Path) -> None:
+    """Every line a question needs exists, so the made videos can be scored."""
+    story = json.loads(path.read_text())
+    tags = [f"{video['name']}:{line['tag']}" for video in story["videos"] for line in video["lines"] if "tag" in line]
+    assert len(tags) == len(set(tags))
+    for question in story["questions"]:
+        assert set(question["needs"]) <= set(tags), question["question"]
+        if question["kind"] == "across":
+            assert len({need.split(":")[0] for need in question["needs"]}) > 1, question["question"]

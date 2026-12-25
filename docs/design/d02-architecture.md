@@ -61,7 +61,7 @@ Built so far (`llm_service/app/gate.py`): the check is attached to the model its
 including the several that one question can make. A call made without a policy check is refused. The limit is
 `GEMINI_DAILY_LIMIT` (50), counted per local day. Summaries are cached by transcript; answers are not, because the chat
 history makes each request different. Retries inside the Google client are not counted. Full sends the same as Text only
-until frame analysis is built. Web and item search do not exist yet.
+until frame analysis is built. Web and item search do not exist yet. A call that covers several videos is refused if any of them is Private, counts once toward the limit and is logged for each video.
 
 ### Catalogue
 

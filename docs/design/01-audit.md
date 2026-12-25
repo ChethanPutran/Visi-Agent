@@ -2,7 +2,7 @@
 
 Purpose: say what exists and works today, so nobody assumes a designed feature is built.
 
-Status: current, checked 2026-12-24
+Status: current, checked 2026-12-25
 
 ## Current system
 
@@ -22,11 +22,14 @@ Gemini, within a daily limit. A Private video gets matching transcript excerpts 
 
 **Question flow.** The API loads the video’s own FAISS index, building it from the transcript on first use. If the gate allows it, the API sends the closest transcript excerpts with the question and chat to Gemini. The index holds neighbouring segments in pairs, the three best pairs are taken and those that touch are joined, so at most six segments are sent. An index made by an older version is built again on first use. The excerpts are always attached, because the model was seen answering without searching and inventing content.
 
-**Working:** upload, recognising a video already uploaded, processing, transcript, summary, single-video questions, saved processing events and chat, library selection.
+**Questions across videos.** With no video selected, the page asks across the library. The five best matches from all
+indexes go to the model in one call, without chat history, and the answer lists the videos used. Private videos are left
+out.
+
+**Working:** upload, recognising a video already uploaded, processing, transcript, summary, single-video questions, saved processing events and chat, library selection, and questions across all videos (no follow-ups).
 
 **Not working or missing:**
 
 - Frame analysis: only the first five sampled frames are read, and none are described.
-- Multi-video questions: the request is rejected (HTTP 422) and the handler behind it is empty.
 - Temporal, comparison, search and suggestion queries are empty stubs.
 - Detailed health check and the `/api/v1/query/` page return errors.

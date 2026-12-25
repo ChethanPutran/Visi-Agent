@@ -13,7 +13,8 @@ from ..prompts import (
     agent_prompt,
     video_desc_extract_prompt_template,
     video_summary_prompt_template,
-    chat_prompt
+    chat_prompt,
+    multi_video_prompt
 )
 from ..tools import VideoSearchTool
 
@@ -29,7 +30,8 @@ class VideoAnalyticsAgent:
         self.chains = {
             "frame": video_desc_extract_prompt_template | self.llm | self.str_parser,
             "summary": video_summary_prompt_template | self.llm | self.str_parser,
-            "chat": chat_prompt | self.llm | self.str_parser
+            "chat": chat_prompt | self.llm | self.str_parser,
+            "multi_video": multi_video_prompt | self.llm | self.str_parser
         }
         self.video_metadata = {"status": "idle"}
 
@@ -78,6 +80,14 @@ class VideoAnalyticsAgent:
             "transcript_text": transcript.get("text", ""),
             "visual_context": "\n".join(descriptions) or "None available"
         })
+
+    async def answer_from_excerpts(self, question: str, excerpts: str) -> dict:
+        """Answer from labelled excerpts of several videos, in one model call."""
+        try:
+            return {"answer": await self.chains["multi_video"].ainvoke({"excerpts": excerpts, "question": question})}
+        except Exception as e:
+            logger.error(f"Multi-video answer failed: {e}")
+            return {"error": str(e)}
 
     async def query_video(self, question: str):
         if not self.agent_executor:

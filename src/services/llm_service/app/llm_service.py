@@ -1,10 +1,13 @@
+import asyncio
 import hashlib
 import json
-from typing import Dict, Any, Optional, List
+from typing import Dict, Any, Optional, List, Tuple
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
 from src.services.llm_service.app.agent.core.video_agent import VideoAnalyticsAgent
 from src.services.llm_service.app.agent.core.local_agent import LocalAgent
+from src.services.llm_service.app.agent.tools.video_search import search_across
 from src.services.llm_service.app.gate import OutboundGate
 from src.shared.config.settings import LLMModels, settings
 from src.shared.storage.repository import VideoRepository, ChatRepository
@@ -12,6 +15,14 @@ from src.shared.contracts.video_metadata import VideoMetadata
 from src.shared.logging.logger import get_logger
 
 logger = get_logger(__name__)
+
+class UnknownVideo(Exception):
+    """A question named a video that is not in the library."""
+
+
+class NothingToSearch(Exception):
+    """None of the chosen videos has a transcript to search."""
+
 
 @dataclass
 class VideoSession:
@@ -214,6 +225,82 @@ class LLMService:
         if response.get("error") and (note := self._why_local(video_id)):
             return await self._answer_locally(video_id, question, note)
         return response
+
+    async def chat_across(self, question: str, video_ids: List[str]) -> Dict[str, Any]:
+        """Answer one question from several videos, in one model call, and name the videos used.
+
+        Private videos are left out of what is sent. If nothing may be sent, the excerpts are quoted instead.
+        """
+        names, stores, unprocessed = await self._search_indexes(list(dict.fromkeys(video_ids)))
+        if not stores:
+            raise NothingToSearch("None of these videos has been processed yet. Process one and ask again.")
+
+        allowed = [video_id for video_id in stores if self.gate.allows(video_id)]
+        note = self._why_local_across(allowed)
+        if not note:
+            found = await asyncio.to_thread(search_across, {v: stores[v] for v in allowed}, question)
+            used = list(dict.fromkeys(e["video_id"] for e in found))
+            agent = self._new_agent()
+            with self.gate.sending(used, "video names, transcript excerpts and question"):
+                response = await agent.answer_from_excerpts(question, self._labelled(found, names))
+            if not response.get("error"):
+                private = [video_id for video_id in stores if video_id not in allowed]
+                return self._across_result(response["answer"], found, names, private, unprocessed)
+            # A video can be made private, or the limit run out, after the check above
+            allowed = [video_id for video_id in allowed if self.gate.allows(video_id)]
+            note = self._why_local_across(allowed)
+            if not note:
+                return {"success": False, "error": response["error"]}
+
+        found = await asyncio.to_thread(search_across, stores, question)
+        answer = f"{note} Closest parts of the transcripts:\n\n{self._labelled(found, names)}"
+        return self._across_result(answer, found, names, [], unprocessed)
+
+    async def _search_indexes(self, video_ids: List[str]) -> Tuple[Dict[str, str], Dict[str, Any], List[str]]:
+        """Names of the videos, a search index for each processed one (built if missing), and the rest."""
+        names: Dict[str, str] = {}
+        stores: Dict[str, Any] = {}
+        unprocessed: List[str] = []
+        for video_id in video_ids:
+            metadata = await self.video_repo.get_video_metadata(video_id)
+            if metadata is None:
+                raise UnknownVideo(f"There is no video {video_id}. Refresh the library and ask again.")
+            # One line, so that a name cannot pass for another excerpt
+            names[video_id] = " ".join(metadata.filename.split())
+            transcript = await self.video_repo.get_transcript(video_id)
+            if not transcript or not any(s.get("text", "").strip() for s in transcript.get("segments", [])):
+                unprocessed.append(video_id)
+                continue
+            if not await self.video_repo.vector_store_exists(video_id):
+                await self.video_repo.index_transcript(video_id, transcript)
+            stores[video_id] = await self.video_repo.get_vector_store(video_id)
+
+        repeated = {name for name, count in Counter(names.values()).items() if count > 1}
+        for video_id, name in names.items():
+            if name in repeated:
+                names[video_id] = f"{name} ({video_id[:8]})"
+        return names, stores, unprocessed
+
+    def _why_local_across(self, allowed: List[str]) -> Optional[str]:
+        if not allowed:
+            return "All of these videos are private, so nothing was sent to Gemini."
+        return self._why_local(allowed[0])
+
+    @staticmethod
+    def _labelled(found: List[Dict[str, Any]], names: Dict[str, str]) -> str:
+        return "\n---\n".join(f"[{names[e['video_id']]}, {e['start']}s-{e['end']}s] {e['text']}" for e in found)
+
+    @staticmethod
+    def _across_result(answer: str, found: List[Dict[str, Any]], names: Dict[str, str],
+                       private: List[str], unprocessed: List[str]) -> Dict[str, Any]:
+        """The answer, followed by which videos it came from and which were left out."""
+        used = list(dict.fromkeys(e["video_id"] for e in found))
+        lines = [f"{title}: {', '.join(names[video_id] for video_id in videos)}" for title, videos in (
+            ("Videos used", used), ("Left out because they are private", private),
+            ("Not searched, not processed yet", unprocessed)) if videos]
+        return {"success": True, "answer": "\n\n".join([answer, "\n".join(lines)]),
+                "videos_used": [{"video_id": video_id, "name": names[video_id]} for video_id in used],
+                "sources": [{"video_id": e["video_id"], "start": e["start"], "end": e["end"]} for e in found]}
 
     async def generate_summary(self, video_id: str, transcript: Dict[str, Any],
                                frames_data: Optional[List[Dict]] = None) -> Optional[str]:

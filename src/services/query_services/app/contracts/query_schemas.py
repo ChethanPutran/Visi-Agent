@@ -218,10 +218,10 @@ class MultiVideoQueryRequest(BaseModel):
     video_ids: List[str] = Field(
         ...,
         min_length=1,
-        max_length=10,
+        max_length=100,  # the page sends the whole library; only the best excerpts go to the model
         description="List of video IDs to query"
     )
-    question: str = Field(..., description="Question about the videos")
+    question: str = Field(..., min_length=1, description="Question about the videos")
     compare_videos: bool = Field(
         default=False,
         description="Whether to compare videos or combine results"
@@ -234,6 +234,26 @@ class MultiVideoQueryRequest(BaseModel):
         default=True,
         description="Include results for each video"
     )
+
+class UsedVideo(BaseModel):
+    video_id: str
+    name: str
+
+
+class VideoExcerpt(BaseModel):
+    """A part of a video an answer was based on, in seconds"""
+    video_id: str
+    start: float
+    end: float
+
+
+class MultiVideoQueryResponse(BaseModel):
+    """Schema for an answer across several videos"""
+    success: bool = True
+    question: str
+    answer: str
+    videos_used: List[UsedVideo]
+    sources: List[VideoExcerpt]
 
 # Batch query schemas
 

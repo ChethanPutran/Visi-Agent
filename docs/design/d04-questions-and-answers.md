@@ -2,7 +2,7 @@
 
 Purpose: decide how multi-video, event and voice questions work, and how answers show evidence and limits (R8, R16, R17).
 
-Status: design, nothing built yet
+Status: multi-video questions built; event and voice questions are design
 
 ## Multi-video questions (R8)
 
@@ -13,6 +13,15 @@ Keep one index per video and merge the results at question time.
 3. Merge by similarity score and keep the best few. Scores are comparable because all indexes use one embedding model.
 4. Label each excerpt with its video and time, for example `[test.mp4, 12s–18s]`.
 5. Leave out excerpts from Private videos, and say so in the answer. Then make one model call, so the answer can name its sources.
+
+Built as above, with these choices:
+
+- The five best matches across the videos are kept. Each index stores pairs of transcript lines, as for one video.
+- The list of videos used, left out or not yet processed is added to the answer by the program, not left to the model.
+- The gate refuses the call if any video in it is Private. It counts as one call, and each video sent is logged.
+- Video file names are sent with the excerpts, as labels.
+- No chat history is sent or saved. A mixed history could quote a video that is Private, so follow-up questions do not work yet.
+- If every video is Private, or the daily limit is used up, the matching excerpts are quoted and nothing is sent.
 
 Separate indexes make deletion simple. A shared index filtered by `video_id` is worth considering only with hundreds of videos.
 

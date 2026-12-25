@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Dict, Any
+from typing import Dict, Any, List
 
 from src.shared.storage.repository.chat_repository import ChatRepository
 from src.shared.logging.logger import get_logger
@@ -113,9 +113,9 @@ class QueryService:
     async def get_query_suggestions(self, video_id: str):
         return {}
 
-    async def query_multiple_videos(
-        self,
-        video_ids: list,
-        question: str
-    ):
-        return {}
+    async def query_multiple_videos(self, video_ids: List[str], question: str) -> Dict[str, Any]:
+        """Answer across videos. No chat history is sent or kept: it could quote a video that is private."""
+        result = await self.llm_service.chat_across(question, video_ids)
+        if result.get("error"):
+            raise RuntimeError(result["error"])
+        return result
