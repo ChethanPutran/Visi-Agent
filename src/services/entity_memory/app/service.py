@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 import cv2
 import numpy as np
 
+from src.services.entity_memory.app import objects
 from src.services.entity_memory.app.embedder import embed
 from src.services.video_processing.app.processors.chunker import frame_at
 from src.services.video_processing.app.processors.vision import faces
@@ -40,16 +41,18 @@ def _verdict(score: float) -> str:
     return LIKELY_MATCH if score >= LIKELY else UNSURE if score >= NOT_SURE else NOT_SEEN
 
 
+def without_faces(picture: np.ndarray) -> np.ndarray:
+    try:
+        found = faces.face_boxes(picture)
+    except Exception as e:
+        raise CannotRemember("Faces could not be checked for, so nothing was compared. The face detector is "
+                             f"downloaded the first time it is used ({type(e).__name__}).") from e
+    return faces.cover(picture, found)
+
+
 def vectors(pictures: List[np.ndarray]) -> List[Optional[List[float]]]:
     """One vector for each picture, or None where there is nothing to recognise. Faces are covered first."""
-    covered = []
-    for picture in pictures:
-        try:
-            found = faces.face_boxes(picture)
-        except Exception as e:
-            raise CannotRemember("Faces could not be checked for, so nothing was compared. The face detector is "
-                                 f"downloaded the first time it is used ({type(e).__name__}).") from e
-        covered.append(faces.cover(picture, found))
+    covered = [without_faces(picture) for picture in pictures]
     plain = [cv2.cvtColor(p, cv2.COLOR_BGR2GRAY).std() < PLAIN for p in covered]
     kept = [p for p, is_plain in zip(covered, plain) if not is_plain]
     try:
@@ -72,6 +75,20 @@ def _scene_vectors(path: str) -> List[Dict[str, Any]]:
     return [{"at": round(scene.start, 1), "vector": vector} for scene, vector in zip(found, described) if vector]
 
 
+def _search_scenes(path: str, wanted: objects.Features, size: tuple) -> Optional[Dict[str, Any]]:
+    """The scene of one video that holds most details of the object, if any holds enough."""
+    try:
+        found = scenes(path, MOST_SCENES)
+    except ValueError:
+        return None  # no picture
+    best = None
+    for scene in found:
+        points, box = objects.locate(wanted, size, without_faces(_decode(scene.jpeg)))
+        if points >= objects.UNSURE_POINTS and (best is None or points > best["points"]):
+            best = {"at": round(scene.start, 1), "points": points, "box": box}
+    return best
+
+
 def _similarity(first: List[float], second: List[float]) -> float:
     return float(np.dot(first, second))
 
@@ -81,7 +98,7 @@ class EntityMemory:
         self.video_repo = video_repo
         self._lock = asyncio.Lock()  # one search or label at a time: both write what a video's pictures look like
 
-    async def _here(self, video_id: str, at: float) -> List[float]:
+    async def _frame(self, video_id: str, at: float) -> np.ndarray:
         metadata = await self.video_repo.get_video_metadata(video_id)
         if metadata is None:
             raise NoSuchVideo(f"There is no video {video_id}. Refresh the library and try again.")
@@ -89,7 +106,10 @@ class EntityMemory:
             jpeg = await asyncio.to_thread(frame_at, metadata.storage_path, at, 1024)
         except RuntimeError:
             raise CannotRemember("There is no picture at that time.")
-        [vector] = await asyncio.to_thread(vectors, [_decode(jpeg)])
+        return _decode(jpeg)
+
+    async def _here(self, video_id: str, at: float) -> List[float]:
+        [vector] = await asyncio.to_thread(vectors, [await self._frame(video_id, at)])
         if vector is None:
             raise CannotRemember("This picture is too plain to recognise.")
         return vector
@@ -122,6 +142,34 @@ class EntityMemory:
         named = [(_similarity(here, entry["vector"]), entry["label"]) for entry in labels]
         label = max(named)[1] if named and max(named)[0] >= LIKELY else None
         return {"verdict": matches[0]["verdict"] if matches else NOT_SEEN, "label": label, "matches": matches}
+
+    async def find_object(self, video_id: str, at: float, box: Dict[str, float]) -> Dict[str, Any]:
+        """The other videos that show the boxed object, with where in the picture it is."""
+        picture = await asyncio.to_thread(without_faces, await self._frame(video_id, at))
+        height, width = picture.shape[:2]
+        left, top = int(box["x"] * width), int(box["y"] * height)
+        crop = picture[top:int((box["y"] + box["height"]) * height), left:int((box["x"] + box["width"]) * width)]
+        wanted = await asyncio.to_thread(objects.features, crop) if crop.size else ((), None)
+        if len(wanted[0]) < objects.FEWEST_DETAILS:
+            raise CannotRemember("There is too little detail in the box to recognise it again. Plain things cannot "
+                                 "be matched; printing, patterns and logos can.")
+        matches = []
+        async with self._lock:
+            for other in self.video_repo.catalogue.list_metadata():
+                if other.id == video_id:
+                    continue
+                try:
+                    best = await asyncio.to_thread(_search_scenes, other.storage_path, wanted, crop.shape[1::-1])
+                except CannotRemember:
+                    raise
+                except Exception as e:
+                    logger.warning(f"Could not search video {other.id}: {type(e).__name__}")
+                    continue
+                if best:
+                    verdict = LIKELY_MATCH if best["points"] >= objects.LIKELY_POINTS else UNSURE
+                    matches.append({"video_id": other.id, "name": other.filename, "verdict": verdict, **best})
+        matches = sorted(matches, key=lambda m: -m["points"])[:MOST_MATCHES]
+        return {"verdict": matches[0]["verdict"] if matches else NOT_SEEN, "matches": matches}
 
     async def label(self, video_id: str, at: float, label: str) -> None:
         """Name the place on screen, or with an empty name, forget it. It is kept with this video."""

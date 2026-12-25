@@ -961,7 +961,7 @@ function toggleWatch() {
     if (!player.classList.contains("hidden")) return leaveWatching();
     player.src = `${API_BASE}/videos/${encodeURIComponent(VIDEO_ID)}/file`;
     player.classList.remove("hidden");
-    for (const id of ["findItemBtn", "seenBtn"]) document.getElementById(id)?.classList.remove("hidden");
+    for (const id of ["findItemBtn", "seenBtn", "objectBtn"]) document.getElementById(id)?.classList.remove("hidden");
     WATCHING = player;
     player.play().catch(() => {}); // the controls are there if the browser does not start it
 }
@@ -974,7 +974,7 @@ function leaveWatching() {
         player.removeAttribute("src");
         player.classList.add("hidden");
     }
-    for (const id of ["findItemBtn", "seenBtn"]) document.getElementById(id)?.classList.add("hidden");
+    for (const id of ["findItemBtn", "seenBtn", "objectBtn"]) document.getElementById(id)?.classList.add("hidden");
     WATCHING = null;
     setMoment(null);
 }
@@ -1204,6 +1204,71 @@ async function seenBefore() {
         made("h4", data.label ? `${verdict} You named it "${data.label}".` : verdict), ...pairs, naming,
         made("p", "Faces are painted black before pictures are compared. A match means the pictures look alike, " +
                   "not that it is certainly the same place."));
+}
+
+/** Looks for the boxed object in the other videos, by its details, and outlines where it is found. */
+function findObject() {
+    const opened = openOnPicture("Seen this object before?");
+    if (!opened) return;
+    const { moment, body } = opened;
+    const search = made("button", "Search the other videos");
+    search.className = "btn-primary";
+    search.disabled = true;
+    const results = made("div");
+    let box = null, drawn = 0; // a reply for a box that has since been redrawn is dropped
+    const stage = boxStage(moment, next => {
+        box = next;
+        drawn += 1;
+        search.disabled = !box;
+        results.replaceChildren();
+    });
+    const clock = at => `${Math.floor(at / 60)}:${String(Math.floor(at % 60)).padStart(2, "0")}`;
+
+    search.onclick = async () => {
+        const mine = drawn;
+        search.disabled = true;
+        results.replaceChildren(made("p", "Searching the other videos, which takes a while..."));
+        try {
+            const res = await fetch(`${API_BASE}/memory/object`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ ...moment, box })
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "No response received.");
+            if (mine !== drawn) return;
+            const found = data.matches.map(match => {
+                const figure = made("figure");
+                const frame = made("div");
+                frame.className = "item-stage";
+                const picture = made("img");
+                picture.src = `${API_BASE}/videos/${encodeURIComponent(match.video_id)}/frame?at=${match.at}&width=640`;
+                picture.alt = "Where it was found";
+                const outline = made("div");
+                outline.className = "item-box";
+                for (const [side, value] of [["left", match.box.x], ["top", match.box.y],
+                                             ["width", match.box.width], ["height", match.box.height]]) {
+                    outline.style[side] = `${value * 100}%`;
+                }
+                frame.append(picture, outline);
+                figure.append(frame, made("figcaption",
+                    `${match.name} at ${clock(match.at)}: ${match.verdict} (${match.points} details agree)`));
+                return figure;
+            });
+            results.replaceChildren(made("h4", { "likely match": "Likely seen before.",
+                "not sure": "Not sure: some details agree.",
+                "not seen": "Not found in the other videos. That does not show it is not there." }[data.verdict]),
+                ...found);
+        } catch (e) {
+            if (mine === drawn) results.replaceChildren(made("p", e.message));
+        }
+        search.disabled = !box;
+    };
+
+    body.replaceChildren(
+        made("p", "Drag a box around the object. It works for things with printing, patterns or logos, not plain " +
+                  "ones. Everything is compared on this computer."),
+        stage, search, results);
 }
 
 // Answered from that one frame and the speech around it

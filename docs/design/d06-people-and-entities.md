@@ -2,7 +2,7 @@
 
 Purpose: decide how consented people, places and objects are recognised without exposing them (R18, R19).
 
-Status: private face matching built (error rates not measured); entity memory built for places; objects are future work
+Status: private face matching built (error rates not measured); entity memory built for places and for distinctive objects
 
 ## Private face matching (R18)
 
@@ -66,8 +66,11 @@ The system keeps a memory of entities across videos, so a user can ask “do we 
 - The answer is likely match, not sure or not seen, with both frames. Plain pictures are not compared.
 - A name the user gives a place is used for later likely matches, and can be changed or removed.
 - The limits (0.90 likely, 0.75 not sure) come from the drawn test clips, not real footage.
-- **Future work:** recognising a single object (needs matching parts of frames, not whole ones), detecting entities
-  during processing, and merging or splitting entries. Named things are already found by searching what is said and
+- **Seen this object before?** takes a box drawn on the picture and looks for its fine details (SIFT) in the scenes of
+  the other videos, keeping those that agree on one placement, and outlines where it is. 25 agreeing details is a likely
+  match and 15 not sure, set from drawn labels. Plain things cannot be matched, and identical products cannot be told
+  apart. Nothing is saved, so each search reads the videos again.
+- **Future work:** detecting entities during processing, and merging or splitting entries. Named things are already found by searching what is said and
   shown; people only through private face matching.
 
 | Entity | How to match | Reliability |
