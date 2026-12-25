@@ -39,7 +39,8 @@ Requirements are never removed; work that does not fit this project stays under 
 10. [x] Version comparison, R7.
    - [ ] Try it on real edited footage.
 11. [ ] Content recreation, R11 ([D05](docs/design/d05-visual-and-sound.md)).
-12. [ ] Event questions with source labels, R16 ([D04](docs/design/d04-questions-and-answers.md)).
+12. [x] Event questions with source labels, R16 ([D04](docs/design/d04-questions-and-answers.md)).
+    - [ ] Check with a real model that the cited excerpts support the claims.
 13. [ ] Push-to-talk questions, R17.
 
 ## Release 3
