@@ -388,9 +388,21 @@ class LLMService:
         model = chat_model(vision_model_name(), [self.gate.handler], reasoning=models.reasoning_level("vision"))
         described: List[Dict[str, Any]] = []
         for first in range(0, len(found), vision.FRAMES_PER_REQUEST):
-            with self.gate.sending(video_id, "video frames", full=True):
-                described += await vision.describe(model, found[first:first + vision.FRAMES_PER_REQUEST])
+            described += await self._describe_batch(model, video_id, found[first:first + vision.FRAMES_PER_REQUEST])
         return described
+
+    async def _describe_batch(self, model: Any, video_id: str, batch: List[Any]) -> List[Dict[str, Any]]:
+        """Ask once; if the reply cannot be read, ask once more in two halves, which are easier to answer."""
+        async def ask(part: List[Any]) -> List[Dict[str, Any]]:
+            with self.gate.sending(video_id, "video frames", full=True):
+                return await vision.describe(model, part)
+
+        try:
+            return await ask(batch)
+        except vision.UnreadableReply:
+            logger.warning(f"The frame descriptions of {video_id} could not be read, asking again in smaller parts")
+        middle = (len(batch) + 1) // 2
+        return [entry for part in (batch[:middle], batch[middle:]) if part for entry in await ask(part)]
 
     async def load_model_settings(self) -> None:
         """Apply what was chosen in the page earlier. Call once at startup."""

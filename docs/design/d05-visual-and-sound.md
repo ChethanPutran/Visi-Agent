@@ -8,7 +8,7 @@ Status: visual indexing built for Full videos; sound, local tools and recreation
 
 ### Visual and sound indexing (R9, R10)
 
-Turn what is seen and heard into timestamped observations once, during processing, and index them beside the transcript. For videos with the Full policy, send Gemini selected frames and audio **chunk by chunk**, never the whole video, and ask for entries like this:
+Turn what is seen and heard into timestamped observations once, during processing, and index them beside the transcript. A reply that cannot be read is asked for once more, half the frames at a time. For videos with the Full policy, send Gemini selected frames and audio **chunk by chunk**, never the whole video, and ask for entries like this:
 
 ```json
 {"start": 30, "end": 40,
