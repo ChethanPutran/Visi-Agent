@@ -29,7 +29,8 @@ def get_logging_config(log_level: str) -> Dict[str, Any]:
         "disable_existing_loggers": False,
         "formatters": {
             "default": {
-                "format": settings.LOG_FORMAT,
+                # LOG_FORMAT is "json", "console" or a format of its own
+                "format": settings.LOG_FORMAT if "%(" in settings.LOG_FORMAT else settings.LOG_CONSOLE_FORMAT,
                 "datefmt": "%Y-%m-%d %H:%M:%S"
             },
             "json": {
