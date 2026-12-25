@@ -487,10 +487,11 @@ class VideoService:
         summary = await self.repository.get_summary(video_id)
         if summary or not self.mcp_manager or self.repository.catalogue.has_job(video_id):
             return summary
-        transcript = await self.repository.get_transcript(video_id)
-        if not transcript or not transcript.get("text", "").strip():
+        transcript = await self.repository.get_transcript(video_id) or {}
+        frames = await self.repository.shown_frames(video_id)
+        if not transcript.get("text", "").strip() and not frames:
             return None
-        summary = await self.mcp_manager.generate_summary(video_id, transcript)
+        summary = await self.mcp_manager.generate_summary(video_id, transcript, frames)
         if summary:
             await self.repository.save_summary(video_id, summary)
         return summary
@@ -527,7 +528,8 @@ class VideoService:
     async def _reindex(self, video_id: str) -> None:
         """The search index is built again at the next question."""
         await self.repository.drop_index(video_id)
-        self.mcp_manager.forget(video_id)
+        if self.mcp_manager:
+            self.mcp_manager.forget(video_id)
 
     async def policy_changed(self, video_id: str) -> None:
         """A change between Full and the rest changes what may be searched."""
@@ -644,7 +646,7 @@ class VideoService:
         if result.get("sounds") is not None:
             await self.repository.save_sounds(video_id, result["sounds"])
 
-        if result.get("frames") or result.get("sounds") is not None:
+        if "transcript" in result or result.get("frames") or result.get("sounds") is not None:
             await self._reindex(video_id)
 
         # Cache results

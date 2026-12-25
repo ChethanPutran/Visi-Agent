@@ -173,16 +173,17 @@ def picture_changes(old: List[Chunk], new: List[Chunk], before: List[Dict[str, A
     duration = max((c.end for c in new if c.track == Track.PICTURE), default=0.0)
     old_end = max((c.end for c in old if c.track == Track.PICTURE), default=0.0)
     # The same stretch of the old video: what lies between the kept parts around it
-    changes = []
+    changes, replaced = [], []
     for start, end in changed(kept, duration):
         first = max((k.old_start + k.end - k.start for k in kept if k.end <= start + SLIVER), default=0.0)
         last = min((k.old_start for k in kept if k.start >= end - SLIVER), default=old_end)
+        if last - first > SLIVER:
+            replaced.append((first, last))
         changes.append({"track": "picture", "type": "modified" if last - first > SLIVER else "added",
                         "start": start, "end": end, "before": shown(before, first, last),
                         "after": shown(after, start, end)})
     for first, last in changed([Kept(k.old_start, k.old_start + k.end - k.start, k.start) for k in kept], old_end):
-        replaced = any(c["type"] == "modified" for c in changes)
-        if not replaced:
+        if not any(a < last and b > first for a, b in replaced):  # else already told as modified
             changes.append({"track": "picture", "type": "removed", "start": first, "end": last,
                             "before": shown(before, first, last), "after": ""})
     return changes

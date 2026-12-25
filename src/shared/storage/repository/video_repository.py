@@ -300,7 +300,7 @@ class VideoRepository:
 
     async def has_observations(self, video_id: str) -> bool:
         """Whether there is anything besides speech to search: sounds, or frames of a video that is still Full."""
-        return bool(await self.get_sounds(video_id) or await self._shown(video_id))
+        return bool(await self.get_sounds(video_id) or await self.shown_frames(video_id))
 
     async def get_pending_version(self, video_id: str) -> Optional[Dict[str, Any]]:
         """The version that was replaced, until the new one has been processed."""
@@ -513,7 +513,7 @@ class VideoRepository:
         """
         lines = [[number, segment["start"], segment["end"], segment["text"].strip()] for number, segment in enumerate(
             s for s in transcript.get("segments", []) if s.get("text", "").strip())]
-        shown = await self._shown(video_id)
+        shown = await self.shown_frames(video_id)
         sounds = await self.get_sounds(video_id)
         if not lines and not shown and not sounds:
             raise NothingSaid(f"No speech found in the transcript of video {video_id}")
@@ -546,7 +546,7 @@ class VideoRepository:
         if not await self.vector_store.create_vector_from_documents(documents, video_id):
             raise RuntimeError(f"Could not build the search index for video {video_id}")
 
-    async def _shown(self, video_id: str) -> List[Dict[str, Any]]:
+    async def shown_frames(self, video_id: str) -> List[Dict[str, Any]]:
         """Frame descriptions to search beside the speech. Only while the video is set to Full, so that lowering
         the setting stops them being sent with later questions.
         """

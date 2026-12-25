@@ -65,3 +65,14 @@ def test_asking_what_was_added_or_removed_asks_about_changes(question: str) -> N
 
 def test_a_question_that_only_mentions_cutting_does_not() -> None:
     assert not llm_service.ABOUT_CHANGES.search("How do you cut the dough?")
+
+
+def test_cut_footage_is_reported_beside_a_change_elsewhere() -> None:
+    def pictures(*prints: str) -> list:
+        return [Chunk(track=Track.PICTURE, position=n, start=n * 10, end=n * 10 + 10, fingerprint=p)
+                for n, p in enumerate(prints)]
+
+    changes = picture_changes(pictures("0000", "ffff", "0f0f", "f0f0", "00ff"),
+                              pictures("0000", "3333", "0f0f", "00ff"), [], [])
+
+    assert [(c["type"], c["start"], c["end"]) for c in changes] == [("modified", 10, 20), ("removed", 30, 40)]

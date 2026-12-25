@@ -561,18 +561,30 @@ class LLMService:
         """
         if not self.reads_frames(video_id):
             return []
-        saved = await self.video_repo.get_frames_data(video_id)
+        saved = await self.video_repo.get_frames_data(video_id) or []
         if saved and all(entry.get("description") for entry in saved):
             return saved
+        # What an earlier run managed to read is not paid for again
+        read = {entry["start"]: entry for entry in [*(kept or []), *saved] if entry.get("description")}
 
         found = await asyncio.to_thread(scenes, video_path)
         if spans is not None:
             found = [scene for scene in found if any(start <= scene.start < end for start, end in spans)]
+        found = [scene for scene in found if round(scene.start, 1) not in read]
         model = chat_model(vision_model_name(), [self.gate.handler], reasoning=models.reasoning_level("vision"))
         described: List[Dict[str, Any]] = []
         for first in range(0, len(found), vision.FRAMES_PER_REQUEST):
-            described += await self._describe_batch(model, video_id, found[first:first + vision.FRAMES_PER_REQUEST])
-        return sorted((kept or []) + described, key=lambda entry: entry["start"])
+            try:
+                described += await self._describe_batch(model, video_id, found[first:first + vision.FRAMES_PER_REQUEST])
+            except Exception as e:
+                if not read and not described:
+                    raise
+                logger.error(f"Only part of the picture of {video_id} was read: {e}")
+                # Kept without a description, so that processing again asks for these and only these
+                described += [{"start": round(s.start, 1), "end": round(s.end, 1), "description": ""}
+                              for s in found[first:]]
+                break
+        return sorted([*read.values(), *described], key=lambda entry: entry["start"])
 
     async def _describe_batch(self, model: Any, video_id: str, batch: List[Any]) -> List[Dict[str, Any]]:
         """Ask once; if the reply cannot be read, ask once more in two halves, which are easier to answer.
