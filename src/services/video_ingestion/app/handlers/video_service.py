@@ -51,6 +51,17 @@ def _check_size(file: UploadFile) -> None:
                              "Trim or shrink it, or raise MAX_UPLOAD_MB.")
 
 
+def as_srt(segments: List[Dict[str, Any]]) -> str:
+    """The transcript as subtitles."""
+    def clock(seconds: float) -> str:
+        hours, rest = divmod(round(seconds * 1000), 3_600_000)
+        minutes, rest = divmod(rest, 60_000)
+        return f"{hours:02d}:{minutes:02d}:{rest // 1000:02d},{rest % 1000:03d}"
+
+    return "".join(f"{number}\n{clock(s['start'])} --> {clock(s['end'])}\n{s['text'].strip()}\n\n"
+                   for number, s in enumerate(segments, 1))
+
+
 class VideoService:
     def __init__(self, repository: VideoRepository, queue_provider: QueueService, mcp_service: LLMService,
                  pipeline: VideoPipeline, chunker: Callable[[str], List[Chunk]] = build_chunks):
@@ -476,7 +487,10 @@ class VideoService:
     async def get_video_transcript(self, video_id: str, format: str = "json") -> Optional[Any]:
         """Get video transcript"""
         try:
-            transcript = await self.repository.get_transcript(video_id, format)
+            # Only the JSON is saved; the other formats are made from it
+            transcript = await self.repository.get_transcript(video_id)
+            if transcript and format == "srt":
+                return as_srt(transcript.get("segments", []))
             return transcript
         except Exception as e:
             logger.error(f"Error getting transcript: {str(e)}")

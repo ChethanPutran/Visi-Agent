@@ -1,3 +1,4 @@
+import asyncio
 import re
 from typing import List, Optional
 
@@ -145,9 +146,12 @@ class VideoAnalyticsAgent:
             # because the model cannot be relied on to call the search tool by itself.
             earlier = [m for m in chat_history[:-1] if m["role"] != "system"]
             also = follow_up_search(question, earlier)
-            found = self.search_tool_instance.excerpts(question, citing.EXCERPTS if cite else EXCERPTS, also=also)
+            # In a thread: the search runs the embedding model
+            found = await asyncio.to_thread(
+                self.search_tool_instance.excerpts, question, citing.EXCERPTS if cite else EXCERPTS, also=also)
             if cite:  # the model cites single lines, so that each claim gets the time of its own
-                lines = self.search_tool_instance.excerpts(question, citing.EXCERPTS, each_line=True, also=also)
+                lines = await asyncio.to_thread(
+                    self.search_tool_instance.excerpts, question, citing.EXCERPTS, each_line=True, also=also)
                 excerpts = citing.number(lines)
             else:
                 excerpts = self.search_tool_instance.format(found)

@@ -10,7 +10,10 @@ function liveMessage(text) {
 async function liveRequest(path, options) {
     const res = await fetch(`${API_BASE}/live${path}`, options);
     const data = await res.json();
-    if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "The request was not accepted.");
+    if (!res.ok) {
+        const problem = new Error(typeof data.detail === "string" ? data.detail : "The request was not accepted.");
+        throw Object.assign(problem, { status: res.status });
+    }
     return data;
 }
 
@@ -74,7 +77,9 @@ async function sendPiece(session, form) {
         // The words of this piece are written a little after it arrives
         for (const wait of [2000, 5000]) setTimeout(() => refreshLive(session), wait);
     } catch (e) {
-        if (LIVE === session) liveMessage(`A piece could not be sent: ${e.message}`);
+        if (LIVE !== session) return;
+        if (e.status === 404 && !session.stopping) return endLive(e.message);
+        liveMessage(`A piece could not be sent: ${e.message}`);
     }
 }
 
@@ -84,6 +89,8 @@ async function refreshLive(session) {
         const status = await liveRequest(`/${session.id}`);
         if (LIVE === session && !session.stopping) showLive(status);
     } catch (e) {
+        if (LIVE !== session || session.stopping) return;
+        if (e.status === 404) return endLive(e.message);
         liveMessage(e.message);
     }
 }
@@ -111,8 +118,7 @@ async function stopLive() {
         });
     }
     await session.sending;
-    session.stream.getTracks().forEach(track => track.stop());
-    document.getElementById("livePreview").classList.add("hidden");
+    releaseCamera(session);
     const keep = document.getElementById("liveKeep").checked;
     try {
         const { video_id } = await liveRequest(`/${session.id}/stop`, asJson("POST", { keep }));
@@ -120,12 +126,32 @@ async function stopLive() {
                              : "Stopped. Nothing of the session was kept.");
         if (video_id) listVideos();
     } catch (e) {
+        if (e.status === 404) return endLive(e.message);
         session.stopping = false;
         document.getElementById("liveStop").disabled = false;
         return liveMessage(e.message);
     }
     LIVE = null;
     document.getElementById("liveStart").disabled = false;
+}
+
+function releaseCamera(session) {
+    session.stream.getTracks().forEach(track => track.stop());
+    document.getElementById("livePreview").classList.add("hidden");
+}
+
+// The server no longer has this session, so nothing more can be sent to it: let the camera be started again
+function endLive(why) {
+    const session = LIVE;
+    if (!session) return;
+    LIVE = null;
+    session.stopping = true;
+    clearTimeout(session.timer);
+    if (session.recorder.state !== "inactive") session.recorder.stop();
+    releaseCamera(session);
+    document.getElementById("liveStart").disabled = false;
+    document.getElementById("liveStop").disabled = true;
+    liveMessage(why);
 }
 
 async function changeLivePolicy() {

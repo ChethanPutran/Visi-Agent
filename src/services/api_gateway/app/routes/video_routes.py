@@ -1,6 +1,6 @@
 from fastapi import APIRouter, UploadFile, File, Form, BackgroundTasks, HTTPException, Depends, Query
 from pydantic import BaseModel
-from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse, PlainTextResponse
 from typing import List, Optional
 import uuid
 import logging
@@ -310,7 +310,7 @@ async def get_video_transcript(
             raise HTTPException(status_code=404, detail="Transcript not found")
 
         if format == "text":
-            return transcript_text
+            return PlainTextResponse(transcript_text)
         elif format == "srt":
             return StreamingResponse(
                 iter([transcript_text.encode("utf-8")]),

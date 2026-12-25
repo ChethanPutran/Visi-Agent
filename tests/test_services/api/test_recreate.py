@@ -1,4 +1,5 @@
 """A visual is rebuilt from one frame of a Full video, shown with that frame's time, and saved."""
+import asyncio
 from pathlib import Path
 
 import pytest
@@ -81,3 +82,22 @@ def test_the_scene_with_text_is_looked_in_first() -> None:
     assert span_with_text(scenes, 58, 58.5) == (58, 58.5)  # never outside the part
     assert span_with_text(scenes, 59.5, 59.8) == (59.5, 59.5)
     assert span_with_text(scenes, 10, 20) == (10, 20)  # no text: the whole part
+
+
+def test_two_parts_rebuilt_together_are_both_saved(app: tuple, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
+    from src.services.llm_service.app import recreate as module
+    _, service, repo, _ = app
+    repo.catalogue.set_policy(BREAD, VideoPolicy.FULL)
+
+    async def ask(*_: object) -> str:
+        await asyncio.sleep(0.05)
+        return "A test card."
+
+    monkeypatch.setattr(module, "ask", ask)
+
+    async def run() -> dict:
+        llm = service.llm_service
+        await asyncio.gather(llm.recreate(BREAD, 0, 5), llm.recreate(BREAD, 5, 10))
+        return await repo.get_recreations(BREAD)
+
+    assert len(asyncio.run(run())) == 2
