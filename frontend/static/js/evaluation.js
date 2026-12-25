@@ -46,6 +46,8 @@ async function loadEvaluation() {
         if (!res.ok) return say(data.detail === "Not Found" ? "Restart the backend to use this tab." : data.detail);
         forgetOtherModels(EVALUATION, data);
         EVALUATION = data;
+        // What the server saved fills in whatever this page has not run itself
+        for (const [mode, saved] of Object.entries(data.results || {})) RESULTS[mode] = { ...saved, ...RESULTS[mode] };
     } catch (e) {
         return say("Could not reach the backend.");
     }

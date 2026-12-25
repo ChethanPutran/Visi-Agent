@@ -155,6 +155,31 @@ def test_prices_come_from_airouters_list(monkeypatch: pytest.MonkeyPatch) -> Non
     assert models.price("airouter:c/d") is None and models.price("google_genai:a/b") is None
 
 
+def test_results_are_kept_for_the_next_visit(api: TestClient, sent: list) -> None:  # noqa: F811
+    searched = api.post("/evaluation/run", json={"question_id": 0}).json()
+    answered = api.post("/evaluation/run", json={"question_id": 0, "mode": "answer"}).json()
+    kept = api.get("/evaluation").json()["results"]
+    assert kept == {"search": {"0": searched}, "answer": {"0": answered}}
+
+
+def test_results_of_another_model_are_kept_but_not_shown(api: TestClient, sent: list,  # noqa: F811
+                                                         monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(models.settings, "ANSWER_MODEL", "")
+    api.post("/evaluation/run", json={"question_id": 0, "mode": "answer"})
+    monkeypatch.setitem(models._tasks, "answer", "airouter:other/model")
+    assert api.get("/evaluation").json()["results"] == {}
+    monkeypatch.delitem(models._tasks, "answer")
+    assert list(api.get("/evaluation").json()["results"]) == ["answer"]
+
+
+def test_a_run_that_reached_no_model_keeps_the_earlier_answer(api: TestClient, repo: Repo,  # noqa: F811
+                                                              sent: list) -> None:  # noqa: F811
+    api.post("/evaluation/run", json={"question_id": 0, "mode": "answer"})
+    repo.catalogue.set_policy(BREAD, VideoPolicy.PRIVATE)
+    api.post("/evaluation/run", json={"question_id": 0, "mode": "answer"})
+    assert api.get("/evaluation").json()["results"]["answer"]["0"]["answer"] == "Knead it, then bake it."
+
+
 def test_the_judge_is_told_that_declining_is_not_a_claim() -> None:
     system = judge.judge_prompt.format_messages(excerpts="", question="", expected="", answer="")[0].content
     assert "declining to answer, not a claim" in system

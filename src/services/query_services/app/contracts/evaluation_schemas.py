@@ -35,19 +35,6 @@ class EvaluationQuestion(BaseModel):
     expected: str
 
 
-class EvaluationOverview(BaseModel):
-    videos: List[EvaluationVideo]
-    questions: List[EvaluationQuestion]
-    calls_left: int
-    answer_model: str  # provider:model
-    judge_model: str
-    answer_reasoning: str = ""  # "" for the model's default
-    judge_reasoning: str = ""
-    # Dollars per million tokens, in and out; None if not known
-    answer_price: Optional[Tuple[float, float]] = None
-    judge_price: Optional[Tuple[float, float]] = None
-
-
 class EvaluationRequest(BaseModel):
     question_id: int
     mode: EvaluationMode = EvaluationMode.SEARCH
@@ -98,3 +85,18 @@ class EvaluationResult(BaseModel):
     cost: Optional[float] = None  # dollars; None if a price or the tokens are not known
     judge: Optional[JudgeScores] = None
     judge_error: Optional[str] = None
+
+
+class EvaluationOverview(BaseModel):
+    videos: List[EvaluationVideo]
+    questions: List[EvaluationQuestion]
+    calls_left: int
+    answer_model: str  # provider:model
+    judge_model: str
+    answer_reasoning: str = ""  # "" for the model's default
+    judge_reasoning: str = ""
+    # Dollars per million tokens, in and out; None if not known
+    answer_price: Optional[Tuple[float, float]] = None
+    judge_price: Optional[Tuple[float, float]] = None
+    # The saved results that the current models produced, by mode and then question ID
+    results: Dict[EvaluationMode, Dict[int, EvaluationResult]] = {}

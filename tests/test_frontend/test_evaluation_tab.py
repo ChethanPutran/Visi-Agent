@@ -21,7 +21,8 @@ PAGE = """<!DOCTYPE html><meta charset="utf-8">
 <script>
 window.onload = null;
 const attack = __ATTACK__;
-const overview = {calls_left: 7, judge_model: "ollama:small", answer_model: "airouter:q",
+const overview = {results: {search: {1: {lines_found: 1, lines_needed: 1, seconds: 1, excerpts: [], answer: null,
+    verdict: null, search_ms: 5, calls: 0, tokens: 0, cost: 0}}}, calls_left: 7, judge_model: "ollama:small", answer_model: "airouter:q",
   answer_price: [1, 2], judge_price: null,
   videos: [{name: "a", video_id: "1", ready: true, policy: "text", words: 10, wrong: 1, chunks: 4, answer_lines: 2,
             split_lines: 1, missing_lines: 0}, {name: "b", ready: false}],
@@ -54,6 +55,7 @@ const read = () => ({
 (async () => {
   showTab("evaluation");
   await loadEvaluation();
+  const restored = read().badges;
   await runAllQuestions();
   const search = read();
   const mode = document.getElementById("evalMode");
@@ -70,7 +72,7 @@ const read = () => ({
   await runAllQuestions();
   setTimeout(async () => {
     const found = {
-      search, refused, unpriced, guess, asked: asked.slice(0, 4), confirms: confirms.length, answer, judge: read(), attacked: window.attacked === true,
+      restored, search, refused, unpriced, guess, asked: asked.slice(0, 4), confirms: confirms.length, answer, judge: read(), attacked: window.attacked === true,
       shown: document.querySelector(".eval-answer").textContent,
       videos: [...document.querySelectorAll("#evalVideos tr")].slice(1).map(r => r.cells[1].textContent),
       chatHidden: document.getElementById("chatView").classList.contains("hidden"),
@@ -143,3 +145,7 @@ def test_the_cost_is_estimated_before_and_reported_after(shown: dict) -> None:
 def test_changing_a_model_drops_the_results_it_did_not_produce(shown: dict) -> None:
     assert shown["changes"] == [[2, 2, 0], [2, 0, 0]]  # search uses no model
     assert shown["afresh"] == "Run all: roughly $0.0024, a guess from typical token counts."
+
+
+def test_saved_results_are_shown_without_running_again(shown: dict) -> None:
+    assert shown["restored"] == ["", "found 1 of 1 lines"]

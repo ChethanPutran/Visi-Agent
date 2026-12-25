@@ -2,9 +2,12 @@
 
 The questions and the time of every line are in truth.json, written by scripts/make_multi_videos.py.
 """
+import asyncio
 import json
 import re
 import time
+from datetime import datetime
+from io import BytesIO
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -22,7 +25,18 @@ from src.shared.storage.base.base_storage import StorageProvider
 from src.shared.storage.repository.video_repository import VideoRepository
 
 TRUTH = "test_videos/multi/truth.json"
+# Holds answers and excerpts of the sample videos, which are invented. data/ is not committed.
+RESULTS = "evaluation/results.json"
 logger = get_logger(__name__)
+_writing = asyncio.Lock()
+
+
+def _made_by(mode: str) -> Dict[str, str]:
+    """The models a result of this mode depends on. Search uses none."""
+    tasks = {EvaluationMode.SEARCH: (), EvaluationMode.ANSWER: ("answer",), EvaluationMode.JUDGE: ("answer", "judge")}
+    names = {"answer": answer_model_name, "judge": judge_name}
+    return {key: value for task in tasks[EvaluationMode(mode)]
+            for key, value in ((f"{task}_model", names[task]()), (f"{task}_reasoning", reasoning_level(task)))}
 
 
 class NoEvaluationSet(Exception):
@@ -38,7 +52,15 @@ class EvaluationService:
     async def overview(self) -> EvaluationOverview:
         truth = await self._truth()
         prices = await self.llm_service.prices()
+        results: Dict[str, Dict[int, Any]] = {}
+        for record in await self._saved():
+            number = record["question_id"]
+            # The question is compared too, in case the sample set has been written again since
+            if (number < len(truth["questions"]) and record["question"] == truth["questions"][number]["question"]
+                    and record["made_by"] == _made_by(record["mode"])):
+                results.setdefault(record["mode"], {})[number] = record["result"]
         return EvaluationOverview(
+            results=results,
             videos=await self._library(truth),
             questions=[EvaluationQuestion(id=number, kind=q["kind"], question=q["question"], expected=q["answer"])
                        for number, q in enumerate(truth["questions"])],
@@ -96,7 +118,7 @@ class EvaluationService:
                 judge_error = f"The judge model failed ({type(e).__name__})"
 
         cost = self._cost(used, await self.llm_service.prices() if used else {})
-        return EvaluationResult(
+        result = EvaluationResult(
             cost=cost,
             lines_found=sum(any(covers(ready[e["video_id"]], e["start"], e["end"], need) for e in found)
                             for need in question["needs"]),
@@ -106,6 +128,33 @@ class EvaluationService:
             judge_error=judge_error,
             excerpts=[EvaluationExcerpt(video=ready[e["video_id"]], start=e["start"], end=e["end"], text=e["text"])
                       for e in found])
+        await self._save(question_id, question["question"], mode, result)
+        return result
+
+    async def _saved(self) -> List[Dict[str, Any]]:
+        if not await self.storage.file_exists(RESULTS):
+            return []
+        try:
+            with await self.storage.get_file(RESULTS) as file:
+                return json.loads(file.read())
+        except json.JSONDecodeError:
+            logger.error(f"{RESULTS} is damaged, so no saved results are shown")
+            return []
+
+    async def _save(self, number: int, question: str, mode: EvaluationMode, result: EvaluationResult) -> None:
+        """Keep the latest result of each question for each mode and set of models."""
+        record = {"question_id": number, "question": question, "mode": mode.value, "made_by": _made_by(mode),
+                  "at": datetime.now().isoformat(timespec="seconds"), "result": result.model_dump(mode="json")}
+        same = ("question_id", "question", "mode", "made_by")
+        async with _writing:
+            records = await self._saved()
+            old = next((r for r in records if all(r[key] == record[key] for key in same)), None)
+            # A run that reached no model (private video, limit used up) must not replace one that did
+            if old and ((mode != EvaluationMode.SEARCH and not result.calls)
+                        or (old["result"]["judge"] and not result.judge)):
+                return
+            records = [r for r in records if r is not old] + [record]
+            await self.storage.save_file(BytesIO(json.dumps(records, indent=1).encode()), RESULTS)
 
     @staticmethod
     def _cost(used: List[Tuple[str, int, int]], prices: Dict[str, Optional[Tuple[float, float]]]) -> Optional[float]:
