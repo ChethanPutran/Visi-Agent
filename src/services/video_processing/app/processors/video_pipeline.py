@@ -9,9 +9,11 @@ from typing import Dict,Any, List
 from src.services.llm_service.app.llm_service import LLMService
 from src.shared.contracts.video_metadata import VideoMetadata, VideoFormat
 from src.services.video_processing.app.processors.text.summarizer import TextSummarizer
+from .audio import sounds
 from .audio.transcriber import Transcriber
 from src.shared.contracts.video_metadata import VideoMetadata
 from src.services.video_processing.app.contracts.schemas import ProcessingStage
+from src.shared.config.settings import settings
 from src.shared.logging.logger import get_logger
 
 logger = get_logger(__name__)
@@ -64,6 +66,19 @@ class VideoPipeline:
                 if on_transcript:
                     await on_transcript(transcript)
 
+            sounds_data = None
+            if settings.SOUND_ENABLED:
+                if callback:
+                    await callback(ProcessingStage.TRANSCRIPTION, 0.5, "Listening for music and other sounds...")
+                try:
+                    # No audio file means either no sound, or a transcript kept from an earlier run
+                    sounds_data = await self.listen(video_path)
+                except Exception as e:
+                    # The rest still works without it, but say what happened
+                    logger.error(f"Could not listen for sounds in {video_id}: {e}")
+                    if callback:
+                        await callback(ProcessingStage.TRANSCRIPTION, 0.55, f"Sounds could not be named: {e}")
+
             frames_data = None
             embeddings = None
 
@@ -107,6 +122,7 @@ class VideoPipeline:
                 "video_id": video_id,
                 "transcript": transcript,
                 "frames": frames_data,
+                "sounds": sounds_data,
                 "embeddings": embeddings,
                 "summary": summary,
                 "success": True
@@ -127,11 +143,7 @@ class VideoPipeline:
                 except Exception as e:
                     logger.error(f"Failed to delete temp audio: {e}")
 
-    async def extract_audio(self, video_path: str, moviepy=False) -> Optional[str]:
-        """Extract audio from video with strict process cleanup. Returns None if there is no sound."""
-        if not os.path.isfile(video_path):
-            raise FileNotFoundError("The video file is missing. Delete this video and upload it again.")
-
+    async def _has_sound(self, video_path: str) -> bool:
         probe = await asyncio.create_subprocess_exec(
             "ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", video_path,
             stdout=asyncio.subprocess.PIPE,
@@ -140,7 +152,14 @@ class VideoPipeline:
         streams, _ = await probe.communicate()
         if probe.returncode != 0:
             raise RuntimeError("Could not read the video file. It may be damaged or not a video.")
-        if b"audio" not in streams:
+        return b"audio" in streams
+
+    async def extract_audio(self, video_path: str, moviepy=False) -> Optional[str]:
+        """Extract audio from video with strict process cleanup. Returns None if there is no sound."""
+        if not os.path.isfile(video_path):
+            raise FileNotFoundError("The video file is missing. Delete this video and upload it again.")
+
+        if not await self._has_sound(video_path):
             return None
 
         with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tmp_audio:
@@ -175,6 +194,12 @@ class VideoPipeline:
             os.unlink(audio_path)
             raise RuntimeError("Could not read the sound of the video file")
         return audio_path
+
+    async def listen(self, video_path: str) -> List[Dict[str, Any]]:
+        """The sounds other than speech. Empty for a video without sound."""
+        if not await self._has_sound(video_path):
+            return []
+        return await asyncio.to_thread(sounds.heard, video_path)
 
     async def extract_thumbnail(self, video_path: str, thumbnail_path: str):
         """Extract a frame from the video to use as a thumbnail"""

@@ -21,7 +21,7 @@ const status = {video_id: "v1", status: "processed", current_stage: "completed",
            {stage: "summarization", start_time: "2026-01-01T10:00:04", progress: .8, message: "Summing up"}]};
 window.fetch = async () => ({ok: true, json: async () => ({video_id: "v1", name: "clip.mp4", policy: "full",
   file_size: 1048576, uploaded_at: "2026-01-01T09:00:00", status, summary: attack, chunks: {speech: 3},
-  scenes: [{start: 0, end: 2, description: "a red door"}], transcript: [{start: 0, end: 2, text: attack}]})});
+  scenes: [{start: 0, end: 2, description: "a red door"}], sounds: [{start: 0, end: 10, sounds: ["Music", "Applause"]}], transcript: [{start: 0, end: 2, text: attack}]})});
 (async () => {
   renderStatus(status);
   renderStatus({...status, video_id: "old", calls: null});
@@ -66,6 +66,6 @@ def test_cards_show_the_calls_that_were_sent(shown: dict) -> None:
 def test_clicking_a_card_opens_the_details_as_text(shown: dict) -> None:
     assert (shown["before"], shown["open"], shown["after"]) == (True, True, True)
     for part in ("Model calls: 1 sent, 40 tokens in, 1 out", "Not sent: limit", "Listening", "4.0 s", "a red door",
-                 "Transcript: 1 segments", ATTACK):
+                 "Transcript: 1 segments", "Music, Applause", ATTACK):
         assert part in shown["body"]
     assert not shown["attacked"]

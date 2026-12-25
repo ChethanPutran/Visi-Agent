@@ -14,7 +14,7 @@ the matching parts. It answers about one video or across several. Videos are pri
 - Shows what each processing run did, including its model calls and tokens.
 - Measures its own quality on sample questions (the **Evaluation** tab).
 
-Not built yet: questions about timing or order, comparing videos, sound and music, live video, follow-up questions
+Not built yet: questions about timing or order, comparing videos, tone of voice, live video, follow-up questions
 across videos, and any login. See [`TODO.md`](TODO.md) and the [known issues](docs/design/ISSUES.md).
 
 > There is no authentication. Run it on your own machine only; see [`SECURITY.md`](SECURITY.md).

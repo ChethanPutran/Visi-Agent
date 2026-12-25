@@ -28,3 +28,10 @@ def sample_video():
     # Cleanup: Delete the file after all tests are done
     if os.path.exists(video_path):
         os.remove(video_path)
+
+@pytest.fixture(autouse=True)
+def no_sound_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests download no model and run none. The sound tests stand in for it."""
+    from src.shared.config.settings import settings
+
+    monkeypatch.setattr(settings, "SOUND_ENABLED", False)
