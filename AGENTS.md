@@ -10,8 +10,9 @@ Read this before writing, changing or reviewing code. It applies to people and t
 ## 1. What this project is
 
 Questions and answers about videos. Upload a video, transcribe it with Whisper, summarise it, then ask questions that a
-LangChain agent answers with Gemini from matching transcript excerpts. It answers about one video or across several, and
-uses speech only.
+LangChain agent answers from matching excerpts, with the model chosen for that task (Gemini, AIRouter or another
+OpenAI-compatible service). It answers about one video or across several, from what is said and, for videos set to Full,
+what is shown.
 
 ## 2. Commands
 
@@ -33,7 +34,7 @@ main.py, src/main.py              starts the API
 src/services/api_gateway/         FastAPI app, routes, dependencies
 src/services/video_ingestion/     upload, queue, status, deletion
 src/services/video_processing/    ffmpeg audio, Whisper, frames, summary, chunks
-src/services/llm_service/         agent, prompts, search tool, outbound gate, the only Gemini calls
+src/services/llm_service/         agent, prompts, search tool, outbound gate, the only model calls
 src/services/query_services/      ask and chat history; other queries are stubs
 src/shared/                       settings, logging, storage (base interfaces, providers, factories, repository)
 frontend/                         Flask page; static/js/app.js calls the API

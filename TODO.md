@@ -11,14 +11,15 @@ Requirements are never removed; work that does not fit this project stays under 
 - [ ] Turn on private vulnerability reporting on GitHub; `SECURITY.md` relies on it.
 - [ ] Set the daily model call limit, the longest video and the languages to support ([D09](docs/design/d09-roadmap.md)).
   The limit can now be set in the Settings tab; the other two are open.
-- [ ] Run the evaluation with all four sample videos set to Full and processed again, to get a first comparable score.
+- [x] Run the evaluation with all four sample videos set to Full (20 of 34 passed, judge correctness 0.61; 2026-12-25).
+- [ ] Run it again with the wider search (PR #15) and compare.
 
 ## Release 1: foundation
 1. [x] Deletion fix (done in `b33bea3`, ISS-0001), untrack `data/` and `logs/` (ISS-0006), commit the current fixes.
 2. [x] Catalogue with chunks, and saved jobs ([D02](docs/design/d02-architecture.md), ISS-0018). Versions of a video come with step 7.
 3. [x] Outbound gate with video policies and a stand-in model ([D02](docs/design/d02-architecture.md), ISS-0025).
-4. [x] Evaluation set, including questions the video cannot answer (`evaluation/`, `scripts/evaluate.py`). One run
-   with a judge model has scored written answers, with most sample videos Private, so it is not yet a baseline.
+4. [x] Evaluation set, including questions the video cannot answer (`evaluation/`, `scripts/evaluate.py`). Runs with a
+   judge model have scored written answers; the latest, before the wider search: 20 of 34 passed, judge correctness 0.61.
 5. [x] Duplicate detection, R5 ([D03](docs/design/d03-duplicates-and-versions.md)).
 6. [x] Multi-video questions, R8 ([D04](docs/design/d04-questions-and-answers.md), ISS-0013; PR #9).
 7. [ ] Visual and sound indexing, R9 and R10 ([D05](docs/design/d05-visual-and-sound.md), ISS-0015).
@@ -40,9 +41,12 @@ Requirements are never removed; work that does not fit this project stays under 
 16. [ ] Entity memory, R19.
 
 ## Added outside the roadmap
-- [x] Evaluation tab with retrieval measures, a judge model, cost, saved results and run history (PRs #10, #11).
+- [x] Evaluation tab with retrieval measures, a judge model, cost, saved results and run history (PRs #10, #11); runs that
+  survive a reload and can be continued, past runs in detail, and measures grouped by stage (PR #16).
 - [x] A choice of provider, model and reasoning level for each task, AIRouter and OpenAI-compatible services
   included ([D04](docs/design/d04-questions-and-answers.md); PR #10).
+- [x] Frame descriptions read however the model lays them out (ISS-0046; PR #14).
+- [x] Search sends the lines around each match, and more matches across videos (ISS-0047; PR #15).
 - [x] General chat answered without searching the videos (ISS-0042; PR #10).
 - [x] Page: several uploads at once, thumbnails, Status and History, one screen (PRs #10, #11); processing details,
   model calls, the daily limit, Reprocess and a connecting screen (PR #12).
