@@ -17,6 +17,7 @@ from src.services.video_processing.app.contracts.schemas import (
     ProcessingStage, ProcessingStageInfo, SceneDescription, VideoDetails, VideoProcessingStatus)
 from src.shared.logging.logger import get_logger
 from src.services.video_processing.app.processors.video_pipeline import VideoPipeline
+from src.services.video_processing.app.processors.media import NotAVideo, measure
 from src.services.video_processing.app.processors.chunker import CHUNKER_VERSION, build_chunks, frame_at, looks_like_copy
 from src.shared.contracts.chunks import Chunk
 
@@ -193,9 +194,25 @@ class VideoService:
             logger.exception(f"Could not split video {video_id} into chunks")
 
     async def _chunk_older_videos(self) -> None:
-        """Give chunks to videos that have none, one at a time."""
+        """Give older videos their real length and size, and chunks if they have none, one at a time."""
         for metadata in self.repository.catalogue.list_metadata():
+            await self._measure_older_video(metadata.id)
             await self.ensure_chunks(metadata.id)
+
+    async def _measure_older_video(self, video_id: str) -> None:
+        """Videos saved before files were measured hold a size of 0 and made-up details."""
+        catalogue = self.repository.catalogue
+        metadata = catalogue.get_metadata(video_id)
+        if not metadata or metadata.file_size or not os.path.isfile(metadata.storage_path):
+            return
+        try:
+            media = await asyncio.to_thread(measure, metadata.storage_path)
+        except Exception as e:
+            logger.warning(f"Could not measure video {video_id}: {e}")
+            return
+        metadata = catalogue.get_metadata(video_id)  # read again: it may have changed meanwhile
+        if metadata:
+            catalogue.save_metadata(metadata.model_copy(update=vars(media)))
 
     async def add_video_to_queue(self, video_id: str, enable_vision_analysis: bool = True):
         """Add video to processing queue. Does nothing if it is being processed now."""
@@ -339,10 +356,6 @@ class VideoService:
             results.append(res)
         return results
 
-    async def upload_batch_videos(self, files: List[UploadFile]) -> List[Upload]:
-        """Upload a batch of videos"""
-        return [await self.upload_video(file) for file in files]
-
     async def upload_video(self, file: UploadFile, policy: VideoPolicy = VideoPolicy.PRIVATE) -> Upload:
         """Store a video, unless this exact file is already in the library.
 
@@ -361,7 +374,11 @@ class VideoService:
                     await self.repository.delete_video_data(video_id)  # only the file just saved
                     return Upload(existing, duplicate=True)
 
-                metadata = await self.pipeline.get_metadata(video_path, video_id, file)
+                try:
+                    metadata = await self.pipeline.get_metadata(video_path, video_id, file)
+                except NotAVideo:
+                    await self.repository.delete_video_data(video_id)  # only the file just saved
+                    raise
                 metadata.content_hash = content_hash
                 metadata.policy = policy
                 await self.repository.save_video_metadata(metadata)
@@ -481,6 +498,7 @@ class VideoService:
                                      end=f.get("end", f.get("end_time", 0)), description=f["description"])
                     for f in frames if f.get("description")],
             sounds=await self.repository.get_sounds(video_id),
+            changes=await self.repository.get_changes(video_id),
             summary=await self.repository.get_summary(video_id),
             chunks=dict(Counter(c.track.value for c in self.repository.catalogue.get_chunks(video_id))))
 
@@ -504,34 +522,18 @@ class VideoService:
             await self._reindex(video_id)
 
     async def list_videos(self, page: int = 1, limit: int = 20,
-                          status: Optional[str] = None) -> Tuple[List[VideoMetadata], int]:
-        """List videos with pagination"""
-        videos = await self.repository.list_videos(page, limit, status)
-
-        return videos, len(videos)
-        # # In production, use database
-        # # For now, return from cache
-
-        # self.storage.list_all_videos()
-
-        # # Get from processing queue
-        # for item in self.processing_table.values():
-        #     all_videos.append(item)
-
-        # # Get from results
-        # for item in self.processing_results.values():
-        #     all_videos.append(item)
-
-        # # Filter by status
-        # if status:
-        #     all_videos = [v for v in all_videos if v.get("status") == status]
-
-        # # Paginate
-        # start_idx = (page - 1) * limit
-        # end_idx = start_idx + limit
-        # paginated = all_videos[start_idx:end_idx]
-
-        # return paginated, len(all_videos)
+                          status: Optional[VideoStatus] = None) -> Tuple[List[VideoMetadata], int]:
+        """One page of the library, newest first, and how many videos match."""
+        videos = await self.repository.list_videos(page, limit, status)  # every video; paged here
+        if status:
+            matching = []
+            for video in videos:
+                current = await self.get_video_status(video.id)
+                if (current.status if current else VideoStatus.UPLOADED) == status:
+                    matching.append(video)
+            videos = matching
+        first = (page - 1) * limit
+        return videos[first:first + limit], len(videos)
 
     async def delete_video(self, video_id: str) -> bool:
         """Delete a video and all its data. Returns False if it does not exist."""

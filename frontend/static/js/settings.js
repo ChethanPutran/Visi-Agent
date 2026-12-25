@@ -146,7 +146,10 @@ function showModels(data) {
     document.getElementById("providerList").replaceChildren(
         row(["Provider", "Address", "Key in the env file", ""], "th"),
         ...data.providers.map(p => {
-            const made = row([p.name, p.base_url || "Google's own", `${p.key_name} ${p.usable ? "✓" : "(not set)"}`]);
+            // A server on this machine is usable without a key, so a tick would claim one that may not exist
+            const local = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])[:/]/.test(`${p.base_url}/`);
+            const key = local ? "(optional on this machine)" : p.usable ? "✓" : "(not set)";
+            const made = row([p.name, p.base_url || "Google's own", `${p.key_name} ${key}`]);
             const cell = element("td");
             if (!p.built_in) {
                 const remove = element("button", "Remove", "btn-small");

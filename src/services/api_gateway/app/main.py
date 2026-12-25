@@ -24,7 +24,6 @@ from src.services.llm_service.app.llm_service import LLMService
 from src.services.video_processing.app.processors.video_pipeline import VideoPipeline
 from src.shared.storage.repository.chat_repository import ChatRepository
 from src.services.api_gateway.app.routes import (
-    home_routes,
     video_routes,
     query_routes,
     health_routes,
@@ -133,8 +132,6 @@ def create_app() -> FastAPI:
         allowed_hosts=settings.ALLOWED_HOSTS,
     )
 
-    app.include_router(home_routes.router,
-                       prefix="/api/v1/home", tags=["home"])
     app.include_router(video_routes.router,
                        prefix="/api/v1/videos", tags=["videos"])
     app.include_router(query_routes.router,

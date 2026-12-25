@@ -135,5 +135,6 @@ class VideoDetails(BaseModel):
     transcript: List[Dict[str, Any]] = []  # start, end, text
     scenes: List[SceneDescription] = []
     sounds: List[HeardSound] = []
+    changes: Optional[Dict[str, Any]] = None  # since_version and changes, after a replacement
     summary: Optional[str] = None
     chunks: Dict[str, int] = {}  # speech, sound and picture
