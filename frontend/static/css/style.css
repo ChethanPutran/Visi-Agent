@@ -914,3 +914,49 @@ body {
 .eval-badge.neutral { background: #f1f5f9; color: #475569; }
 .eval-expected, .eval-result { font-size: 13px; color: #475569; margin: 4px 0 0 52px; }
 .eval-answer { white-space: pre-wrap; color: #0f172a; }
+
+/* The page fills the window and does not scroll: long lists scroll inside their own panel */
+.status-tabs { display: flex; gap: 8px; margin-bottom: 10px; }
+.status-tabs .tab { flex: 1; margin: 0; padding: 6px; }
+.status-list .status-card-v2 { border-bottom: 1px solid var(--border-color); padding-bottom: 10px; margin-bottom: 10px; }
+.video-item .list-thumb, .video-item .list-thumb-placeholder { flex: none; margin: 0; }
+
+@media (min-width: 900px) {
+    body { height: 100vh; overflow: hidden; }
+    .app-wrapper { box-sizing: border-box; height: 100vh; display: flex; flex-direction: column; padding: 10px 20px; }
+    .main-header { display: flex; justify-content: center; align-items: baseline; gap: 16px; margin: 0 0 8px; }
+    .main-header h1, .main-header .subtitle { display: inline; margin: 0; font-size: 1.1rem; }
+    .main-header .subtitle { font-size: 0.85rem; }
+    .main-header .logo i { font-size: 1.1rem; margin: 0 6px 0 0; }
+    .tabs { margin-bottom: 8px; }
+
+    #evaluationView:not(.hidden), #settingsView:not(.hidden) {
+        flex: 1; min-height: 0; width: 100%; box-sizing: border-box; overflow: auto; margin-bottom: 0;
+    }
+    #chatView:not(.hidden) { flex: 1; min-height: 0; margin-top: 0; grid-template-rows: minmax(0, 1fr); }
+    #chatView > * { display: flex; flex-direction: column; gap: 10px; min-height: 0; min-width: 0; }
+    #chatView > aside { overflow-y: auto; }
+    #chatView .card { margin: 0; padding: 14px; }
+    #chatView .card:hover { transform: none; }
+    #chatSection { flex: 1; height: auto; min-height: 0; margin: 0; width: 100%; }
+    #statusSection:not(.hidden), #librarySection, .results-card:not(.hidden) {
+        flex: 1; display: flex; flex-direction: column; min-height: 180px;
+    }
+    #statusSection .status-list:not(.hidden), #videoListContainer, .results-card .scroll-box {
+        flex: 1; min-height: 0; max-height: none; overflow-y: auto;
+    }
+}
+
+@media (min-width: 900px) {
+    /* The slide-in would push the cards past the bottom of the window while it runs */
+    #chatView .card, #chatSection, #evaluationView, #settingsView { animation: none; }
+
+    /* Compact, so that the status card is in view below the upload and video cards */
+    #chatView h3 { margin: 0 0 8px; font-size: 1rem; }
+    #chatView .card-header { margin-bottom: 8px; }
+    #chatView .card-header h3 { margin: 0; }
+    #chatView .left-column button { padding: 6px 14px; }
+    #chatView .action-grid { margin-top: 8px; gap: 6px; }
+    #chatView .upload-controls, #videoInfo label { font-size: 0.85rem; }
+    #chatView .upload-controls input, #chatView select { max-width: 100%; }
+}
