@@ -82,7 +82,8 @@ def carried(entries: List[Dict[str, Any]], kept: List[Kept]) -> List[Dict[str, A
     return sorted(moved, key=lambda entry: entry["start"])
 
 
-MARGIN = 3.0  # seconds heard beyond a changed stretch, so that a sentence at its edge is not cut
+EDGE = 0.5  # seconds: how far a line may reach past a chunk's edge and still count as inside it
+OVERRUN = 2.0  # seconds: Whisper can time the last line past the end of the audio
 
 
 def cut(video_path: str, start: float, end: float, folder: str) -> str:
@@ -95,13 +96,28 @@ def cut(video_path: str, start: float, end: float, folder: str) -> str:
 
 def redone(video_path: str, old: List[Dict[str, Any]], kept: List[Kept], duration: float,
            find: Callable[[str], List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
-    """Entries for the new video: the old ones in kept stretches, and what `find` hears in the changed ones."""
-    entries = carried(old, kept)
+    """Entries for the new video: the old ones that lie wholly in a kept stretch, and what `find` hears between them.
+
+    A changed stretch is widened to the nearest whole entries, so that no sentence is cut in two, heard twice or lost.
+    """
+    entries = []
+    for part in kept:
+        limit = part.old_start + part.end - part.start + (OVERRUN if part.end >= duration - EDGE else EDGE)
+        shift = part.start - part.old_start
+        entries += [{**entry, "start": round(entry["start"] + shift, 2), "end": round(entry["end"] + shift, 2)}
+                    for entry in old if entry["start"] >= part.old_start - EDGE and entry["end"] <= limit]
+    spans: List[List[float]] = []
+    for start, end in changed(kept, duration):
+        first = max((e["end"] for e in entries if (e["start"] + e["end"]) / 2 <= start), default=0.0)
+        last = min((e["start"] for e in entries if (e["start"] + e["end"]) / 2 >= end), default=duration)
+        if spans and first <= spans[-1][1]:
+            spans[-1][1] = max(spans[-1][1], last)
+        else:
+            spans.append([first, last])
     with tempfile.TemporaryDirectory() as folder:
-        for start, end in changed(kept, duration):
-            first = max(start - MARGIN, 0.0)
-            for entry in find(cut(video_path, first, min(end + MARGIN, duration), folder)):
-                moved = {**entry, "start": round(entry["start"] + first, 2), "end": round(entry["end"] + first, 2)}
-                if start <= (moved["start"] + moved["end"]) / 2 < end:
-                    entries.append(moved)
+        for first, last in spans:
+            entries = [e for e in entries if not first <= (e["start"] + e["end"]) / 2 < last]
+            for entry in find(cut(video_path, first, last, folder)):
+                entries.append({**entry, "start": round(entry["start"] + first, 2),
+                                "end": round(min(entry["end"] + first, last), 2)})
     return sorted(entries, key=lambda entry: entry["start"])
