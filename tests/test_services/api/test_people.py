@@ -136,6 +136,13 @@ def test_doubtful_faces_are_not_named() -> None:
     assert matcher.compare({"size": 100, "embedding": STRANGER}, people)["result"] == "no confident match"
 
 
+def test_a_face_only_somewhat_alike_is_not_named() -> None:
+    people = [{"id": "a", "name": "A", "embeddings": [list(ASHA)]}]
+    alike = np.array([0.4, 0.0, np.sqrt(1 - 0.4 ** 2)])  # enough to group two views, not to name someone
+
+    assert matcher.compare({"size": 100, "embedding": alike}, people)["result"] == "no confident match"
+
+
 def test_face_models_are_never_downloaded_while_matching(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(matcher, "model_folder", lambda kind: str(tmp_path))
 

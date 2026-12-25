@@ -33,7 +33,7 @@ Duplicate detection (R5) and multi-video questions (R8) are built, and visual qu
 | R15 | Find faults in a performance, such as a foul or poor technique | Future work |
 | R16 | Answer who, what, where, when, why and how about events, naming the source | Release 2; built as a checkbox on questions, tried on the test videos |
 | R17 | Ask questions by voice while watching | Release 2 for push-to-talk, built and tried with a recorded voice, not a real microphone; hands-free is future work |
-| R18 | Check whether a person in a video is in a private face database, without sending data to an LLM | Release 3; built in the People tab, tried only on drawn faces, error rates not measured |
+| R18 | Check whether a person in a video is in a private face database, without sending data to an LLM | Release 3; built in the People tab, error rates measured on still photos, not on video |
 | R19 | Recognise a place, object or consented person seen in earlier videos | Release 3; places built and tried on drawn test clips, consented people through R18; objects with printing or patterns by a drawn box |
 | R20 | Watch live work, such as coding, 3D modelling or circuit assembly, and report faults and suggestions | Future work |
 

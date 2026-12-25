@@ -11,7 +11,10 @@ from src.services.video_processing.app.processors.vision import faces
 from src.shared.model_cache import model_folder
 
 RECOGNISER = ("opencv/face_recognition_sface", "face_recognition_sface_2021dec.onnx")  # Apache 2.0
-THRESHOLD = 0.363  # cosine similarity the model's authors give for "the same person"
+THRESHOLD = 0.363  # cosine similarity the model's authors give for "the same person": used to group a video's faces
+# Naming someone needs more. Comparing with a whole database gives many chances of a false match: with 100 people
+# enrolled, strangers were given a name 14% of the time at 0.363 and 1% at this (D06)
+MATCH = 0.45
 CLOSE = 0.05  # two profiles this close to each other cannot be told apart
 SMALLEST_FACE = 60  # pixels on the shorter side; below this the answer is "can't tell"
 FOUND = 0.8  # detector score for a face to be compared
@@ -75,7 +78,7 @@ def compare(face: Dict[str, Any], people: List[Dict[str, Any]]) -> Dict[str, Any
         return {"result": CANNOT_TELL, "why": "The face is too small."}
     scores = sorted(((max(float(np.dot(face["embedding"], np.asarray(e))) for e in person["embeddings"]), person)
                      for person in people), key=lambda pair: -pair[0])
-    if not scores or scores[0][0] < THRESHOLD:
+    if not scores or scores[0][0] < MATCH:
         return {"result": NOT_CONFIDENT}
     if len(scores) > 1 and scores[0][0] - scores[1][0] < CLOSE:
         return {"result": CANNOT_TELL, "why": "It is about as close to two enrolled people."}
