@@ -13,7 +13,7 @@ from tests.test_frontend.test_untrusted_text import APP_JS, CHROME
 
 PAGE = """<!DOCTYPE html><meta charset="utf-8">
 <div id="videoListContainer"></div><div id="videoInfo"></div><div class="header-info"><h2>Chatting: x</h2></div>
-<div id="chatContainer"></div><textarea id="chatInput"></textarea><pre id="result"></pre>
+<div id="chatContainer"></div><textarea id="chatInput"></textarea><input type="checkbox" id="citeSources"><pre id="result"></pre>
 <script>
 const requests = [];
 const replies = [{answer: "Bread.\\n\\nVideos used: bread.mp4"}, {detail: "None of these videos has been processed yet."}];
@@ -38,14 +38,17 @@ const clickRows = () => {
   renderLibrary();
   return [click(), click()];
 };
-send("first").then(() => send("second")).then(() => {
-  document.getElementById("result").textContent = JSON.stringify({
+send("first").then(() => send("second")).then(async () => {
+  const found = {
     requests,
     shown: [...document.querySelectorAll(".ai .message-content")].map(e => e.innerText),
     title: document.querySelector(".header-info h2").textContent,
     remembered: localStorage.getItem("selectedVideo"),
     rows: clickRows(),
-  });
+  };
+  document.getElementById("citeSources").checked = true;
+  await send("third");
+  document.getElementById("result").textContent = JSON.stringify(found);
 });
 </script>"""
 
@@ -69,6 +72,11 @@ def test_all_videos_are_asked(shown: dict) -> None:
     assert shown["requests"][0]["url"].endswith("/query/multi-video")
     assert shown["requests"][0]["body"] == {"question": "first", "video_ids": ["video-1", "video-2"]}
     assert (shown["title"], shown["remembered"]) == ("All videos", None)
+
+
+def test_sources_are_asked_for_only_when_ticked(shown: dict) -> None:
+    assert "cite_sources" not in shown["requests"][1]["body"]
+    assert shown["requests"][2]["body"]["cite_sources"] is True
 
 
 def test_the_answer_or_the_reason_is_shown(shown: dict) -> None:

@@ -97,7 +97,8 @@ async def ask_video_question(
             video_id=request.video_id,
             question=request.question,
             include_timestamps=request.include_timestamps,
-            max_results=request.max_results
+            max_results=request.max_results,
+            cite=request.cite_sources
         )
         query_type = request.query_type
 
@@ -239,7 +240,8 @@ async def query_multiple_videos(
     try:
         result = await query_service.query_multiple_videos(
             video_ids=request.video_ids,
-            question=request.question
+            question=request.question,
+            cite=request.cite_sources
         )
         return MultiVideoQueryResponse(question=request.question, **result)
 

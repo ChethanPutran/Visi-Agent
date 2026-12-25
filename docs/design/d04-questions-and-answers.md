@@ -2,7 +2,7 @@
 
 Purpose: decide how multi-video, event and voice questions work, and how answers show evidence and limits (R8, R16, R17).
 
-Status: multi-video questions, the Evaluation tab, per-task models and message routing and timestamped evidence built; event and voice questions are design
+Status: multi-video questions, the Evaluation tab, per-task models and message routing, timestamped evidence and source labels for event questions built; voice questions are design
 
 ## Multi-video questions (R8)
 
@@ -48,6 +48,13 @@ For footage of a visit, incident or disaster, each part of an answer says where 
 - Do not assign causes or blame for an incident from what is visible.
 - Keep outside reporting separate, with its source and date.
 - A file date is not the filming date. Old footage is often reshared as new, so optionally check whether frames appeared online earlier.
+
+Built as a **Name the source of each claim** checkbox under the question box, for one video or several. Eight excerpts
+are sent for one video instead of three, numbered and marked as said, seen on screen or heard. The model cites the
+numbers and the program writes the source and time from what it sent, so a source cannot be invented; a claim with no
+valid number is marked "(no source given)". A cited question is not first routed, so it takes one call. It does not show
+that the excerpt really supports the claim. On-screen text is not told apart from what else is seen, the file's date is
+not sent, and outside reporting and checks for reshared footage are not built. Not yet tried with a real model.
 
 ## Voice questions (R17)
 

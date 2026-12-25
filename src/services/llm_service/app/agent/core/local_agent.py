@@ -27,7 +27,8 @@ class LocalAgent:
         start = text[:SUMMARY_CHARACTERS] + ("..." if len(text) > SUMMARY_CHARACTERS else "")
         return f"**{self.note}** The transcript begins:\n\n{start or 'No speech.'}"
 
-    async def chat(self, question: str, chat_history: List[dict], record: str = "") -> dict:
+    async def chat(self, question: str, chat_history: List[dict], record: str = "", cite: bool = False) -> dict:
+        # Quotes already carry their times, so `cite` changes nothing here
         found = self.search_tool_instance.excerpts(question) if self.search_tool_instance else []
         return {"answer": f"{self.note}\n\n{record}" if record else self._answer(question), "sources": found}
 

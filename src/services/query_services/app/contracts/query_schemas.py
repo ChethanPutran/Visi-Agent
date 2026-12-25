@@ -73,6 +73,7 @@ class BaseVideoQuery(BaseModel):
 
 class VideoQueryRequest(BaseVideoQuery):
     """Schema for general video query request"""
+    cite_sources: bool = Field(False, description="Name the source of each claim")
     query_type: QueryType = Field(
         default=QueryType.GENERAL, description="Type of query")
     detail_level: DetailLevel = Field(
@@ -245,6 +246,7 @@ class VideoQueryResponse(BaseModel):
 
 class MultiVideoQueryRequest(BaseModel):
     """Schema for querying multiple videos"""
+    cite_sources: bool = Field(False, description="Name the source of each claim")
     video_ids: List[str] = Field(
         ...,
         min_length=1,

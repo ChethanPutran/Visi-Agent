@@ -11,6 +11,7 @@ from src.services.llm_service.app.agent.core.video_agent import VideoAnalyticsAg
 from src.services.llm_service.app.agent.core.local_agent import LocalAgent
 from src.services.llm_service.app.agent.tools.video_search import rank_across, search_across
 from src.services.llm_service.app import judge as judging
+from src.services.llm_service.app import cite as citing
 from src.services.llm_service.app import recreate, second_look, vision
 from src.services.video_processing.app.processors import versions
 from src.services.llm_service.app.gate import OutboundGate, Usage
@@ -224,7 +225,8 @@ class LLMService:
                 "video_id": video_id
             }
 
-    async def chat(self,question:str, chat_history: List[Dict[str, Any]], video_id: Optional[str] = None) -> Dict[str, Any]:
+    async def chat(self,question:str, chat_history: List[Dict[str, Any]], video_id: Optional[str] = None,
+                   cite: bool = False) -> Dict[str, Any]:
         """Answer about a video: with the model if the gate allows it, otherwise by quoting the transcript."""
         if not video_id:
             return {"success": False, "error": "Select a video to ask about"}
@@ -244,13 +246,13 @@ class LLMService:
                     "success": False,
                     "error": f"Video {video_id} not loaded: {load_result.get('error', 'Unknown error')}"
                 }
-        if settings.ROUTE_MESSAGES and not record:
+        if settings.ROUTE_MESSAGES and not record and not cite:
             with self.gate.sending(video_id, "question and chat"):
                 reply = await self.sessions[video_id].agent.reply_without_videos(question, chat_history)
             if reply:
                 return {"success": True, "answer": reply}
         with self.gate.sending(video_id, "transcript excerpts, question and chat"):
-            response = await self.sessions[video_id].agent.chat(question, chat_history, record)
+            response = await self.sessions[video_id].agent.chat(question, chat_history, record, cite)
 
         # The limit can run out part way through, since one question may take several calls
         if response.get("error") and (note := self._why_local(video_id)):
@@ -285,7 +287,7 @@ class LLMService:
         return {**response, "sources": sources}
 
     async def chat_across(self, question: str, video_ids: List[str],
-                          planted: Optional[str] = None, route: bool = True) -> Dict[str, Any]:
+                          planted: Optional[str] = None, route: bool = True, cite: bool = False) -> Dict[str, Any]:
         """Answer one question from several videos, in one model call, and name the videos used.
 
         Private videos are left out of what is sent. If nothing may be sent, the excerpts are quoted instead.
@@ -299,7 +301,7 @@ class LLMService:
 
         allowed = [video_id for video_id in stores if self.gate.allows(video_id)]
         note = self._why_local_across(allowed)
-        if not note and route and settings.ROUTE_MESSAGES:
+        if not note and route and not cite and settings.ROUTE_MESSAGES:
             with self.gate.sending(allowed, "question"):
                 reply = await self._new_agent().reply_without_videos(question, [])
             if reply:
@@ -309,14 +311,16 @@ class LLMService:
             found = await asyncio.to_thread(search_across, {v: stores[v] for v in allowed}, question)
             used = list(dict.fromkeys(e["video_id"] for e in found))
             agent = self._new_agent()
-            excerpts = self._labelled(found, names)
+            excerpts = citing.number(found, names) if cite else self._labelled(found, names)
             if planted:
                 excerpts += f"\n---\n[{names[used[0]]}, 0s-5s] {planted}"
             with self.gate.sending(used, "video names, transcript excerpts and question") as usage:
-                response = await agent.answer_from_excerpts(question, excerpts)
+                asked = f"{question}\n\n{citing.INSTRUCTION}" if cite else question
+                response = await agent.answer_from_excerpts(asked, excerpts)
             if not response.get("error"):
                 private = [video_id for video_id in stores if video_id not in allowed]
-                result = self._across_result(response["answer"], found, names, private, unprocessed, from_model=True)
+                answer = citing.label(response["answer"], found, names) if cite else response["answer"]
+                result = self._across_result(answer, found, names, private, unprocessed, from_model=True)
                 return {**result, "tokens": usage.tokens, "input_tokens": usage.input_tokens,
                         "output_tokens": usage.output_tokens}
             # A video can be made private, or the limit run out, after the check above

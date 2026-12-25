@@ -18,7 +18,9 @@ from ..prompts import (
     route_prompt,
 )
 from ..tools import VideoSearchTool
+from ..tools.video_search import EXCERPTS
 from ...models import answer_model_name, chat_model, reasoning_level
+from ... import cite as citing
 
 logger = get_logger(__name__)
 
@@ -119,7 +121,7 @@ class VideoAnalyticsAgent:
             logger.error(f"Agent execution failed: {e}")
             return {"error": str(e)}
         
-    async def chat(self, question: str, chat_history: List[dict], record: str = ""):
+    async def chat(self, question: str, chat_history: List[dict], record: str = "", cite: bool = False):
         """Chat interface that maintains context."""
         if not self.agent_executor:
             return {"error": "Video not loaded."}
@@ -128,13 +130,15 @@ class VideoAnalyticsAgent:
             # chat_history ends with the current question. Send the matching excerpts with it,
             # because the model cannot be relied on to call the search tool by itself.
             earlier = [m for m in chat_history[:-1] if m["role"] != "system"]
-            found = self.search_tool_instance.excerpts(question)
-            excerpts = self.search_tool_instance.format(found)
+            found = self.search_tool_instance.excerpts(question, citing.EXCERPTS if cite else EXCERPTS)
+            excerpts = citing.number(found) if cite else self.search_tool_instance.format(found)
             if record:  # made by comparing the versions, so the model need not guess what changed
                 excerpts = f"{record}\n\nFrom the current video:\n{excerpts}"
-            current = {"role": "user", "content": f"Excerpts from the video:\n{excerpts}\n\nQuestion: {question}"}
+            asked = f"{question}\n\n{citing.INSTRUCTION}" if cite else question
+            current = {"role": "user", "content": f"Excerpts from the video:\n{excerpts}\n\nQuestion: {asked}"}
             res = await self.agent_executor.ainvoke({"messages": earlier + [current]}) # type: ignore
-            return {"answer": res["messages"][-1].text, "sources": found}
+            answer = res["messages"][-1].text
+            return {"answer": citing.label(answer, found) if cite else answer, "sources": found}
         except Exception as e:
             logger.error(f"Chat execution failed: {e}")
             return {"error": str(e)}

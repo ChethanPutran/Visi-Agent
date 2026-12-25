@@ -689,6 +689,7 @@ async function handleSendMessage() {
         const payload = VIDEO_ID 
             ? { video_id: VIDEO_ID, question, include_timestamps: true }
             : { question, video_ids: ALL_VIDEOS.map(v => v.id) };
+        if (document.getElementById("citeSources")?.checked) payload.cite_sources = true;
         const endpoint = VIDEO_ID ? `${API_BASE}/query/ask` : `${API_BASE}/query/multi-video`;
 
         const res = await fetch(endpoint, {

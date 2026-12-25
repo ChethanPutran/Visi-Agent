@@ -37,7 +37,8 @@ class QueryService:
                            video_id: str,
                            question: str,
                            include_timestamps: bool,
-                           max_results: int
+                           max_results: int,
+                           cite: bool = False
                            ):
         
         history = await self.repository.get_chat_history(video_id)  
@@ -55,7 +56,8 @@ class QueryService:
         result = await self.llm_service.chat(
             question=question,
             chat_history=self._for_model(video_id, messages),
-            video_id=video_id)
+            video_id=video_id,
+            cite=cite)
         
         if result.get("error"):
             # Surface the failure and keep it out of the chat history
@@ -151,9 +153,10 @@ class QueryService:
     async def get_query_suggestions(self, video_id: str):
         return {}
 
-    async def query_multiple_videos(self, video_ids: List[str], question: str) -> Dict[str, Any]:
+    async def query_multiple_videos(self, video_ids: List[str], question: str,
+                                    cite: bool = False) -> Dict[str, Any]:
         """Answer across videos. No chat history is sent or kept: it could quote a video that is private."""
-        result = await self.llm_service.chat_across(question, video_ids)
+        result = await self.llm_service.chat_across(question, video_ids, cite=cite)
         if result.get("error"):
             raise RuntimeError(result["error"])
         return result

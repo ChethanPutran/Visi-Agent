@@ -97,7 +97,7 @@ def test_history_goes_to_the_model_without_the_saved_times(app: tuple) -> None:
                          {"role": "assistant", "content": "a", "sources": [{"start": 1}]}]
     seen: list = []
 
-    async def chat(question: str, chat_history: list, video_id: str) -> dict:
+    async def chat(question: str, chat_history: list, video_id: str, cite: bool = False) -> dict:
         seen.extend(chat_history)
         return {"answer": "b", "sources": [{"video_id": video_id, "start": 0, "end": 5, "text": "words"}]}
 

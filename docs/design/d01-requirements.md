@@ -31,7 +31,7 @@ Duplicate detection (R5) and multi-video questions (R8) are built, and visual qu
 | R13 | Find an item shown in a video, such as a dress, online | Release 3 |
 | R14 | Predict how an object, such as a ball, will move | Future work |
 | R15 | Find faults in a performance, such as a foul or poor technique | Future work |
-| R16 | Answer who, what, where, when, why and how about events, naming the source | Release 2 |
+| R16 | Answer who, what, where, when, why and how about events, naming the source | Release 2; built as a checkbox on questions, not yet tried with a real model |
 | R17 | Ask questions by voice while watching | Release 2 for push-to-talk; hands-free is future work |
 | R18 | Check whether a person in a video is in a private face database, without sending data to an LLM | Release 3 |
 | R19 | Recognise a place, object or consented person seen in earlier videos | Release 3 |
