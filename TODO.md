@@ -18,7 +18,7 @@ Requirements are never removed; work that does not fit this project stays under 
 4. [x] Evaluation set, including questions the video cannot answer (`evaluation/`, `scripts/evaluate.py`). Answers
    written by Gemini have not been scored yet.
 5. [x] Duplicate detection, R5 ([D03](docs/design/d03-duplicates-and-versions.md)).
-6. [ ] Multi-video questions, R8 ([D04](docs/design/d04-questions-and-answers.md), ISS-0013).
+6. [x] Multi-video questions, R8 ([D04](docs/design/d04-questions-and-answers.md), ISS-0013).
 7. [ ] Visual and sound indexing, R9 and R10 ([D05](docs/design/d05-visual-and-sound.md), ISS-0015).
 8. [ ] Look again at frames, with timestamped evidence, R9.
 

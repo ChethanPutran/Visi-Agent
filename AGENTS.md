@@ -10,8 +10,8 @@ Read this before writing, changing or reviewing code. It applies to people and t
 ## 1. What this project is
 
 Questions and answers about videos. Upload a video, transcribe it with Whisper, summarise it, then ask questions that a
-LangChain agent answers with Gemini from matching transcript excerpts. Today it handles one video at a time and uses
-speech only.
+LangChain agent answers with Gemini from matching transcript excerpts. It answers about one video or across several, and
+uses speech only.
 
 ## 2. Commands
 

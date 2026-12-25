@@ -7,7 +7,7 @@ import sqlite3
 from contextlib import closing
 from datetime import datetime
 from pathlib import Path
-from typing import List, NamedTuple, Optional, Tuple
+from typing import List, NamedTuple, Optional, Sequence, Tuple
 
 from src.services.video_processing.app.contracts.schemas import VideoProcessingStatus
 from src.shared.contracts.chunks import Chunk, Track
@@ -114,23 +114,28 @@ class Catalogue:
                                  (policy.value, video_id))
             return changed.rowcount == 1
 
-    def record_call(self, video_id: str, what: str, daily_limit: int) -> bool:
-        """Note a model call. Returns False, noting nothing, if today's limit is used up."""
+    def record_call(self, video_ids: Sequence[str], what: str, daily_limit: int) -> bool:
+        """Note one model call, with a row for each video it sends. Returns False, noting nothing, if today's limit
+        is used up. Rows of one call share their time, which is how calls are counted.
+        """
         now = datetime.now()
         with closing(self._connect()) as db, db:
-            added = db.execute(
-                "INSERT INTO sent (at, video_id, what) SELECT ?, ?, ? "
-                "WHERE (SELECT count(*) FROM sent WHERE date(at) = ?) < ?",
-                (now.isoformat(), video_id, what, now.date().isoformat(), daily_limit))
-            return added.rowcount == 1
+            db.execute("BEGIN IMMEDIATE")  # so that two calls cannot both take the last place
+            used = db.execute("SELECT count(DISTINCT at) FROM sent WHERE date(at) = ?",
+                              (now.date().isoformat(),)).fetchone()[0]
+            if used >= daily_limit:
+                return False
+            db.executemany("INSERT INTO sent (at, video_id, what) VALUES (?, ?, ?)",
+                           [(now.isoformat(), video_id, what) for video_id in video_ids])
+            return True
 
     def calls_today(self) -> int:
         with closing(self._connect()) as db:
-            return db.execute("SELECT count(*) FROM sent WHERE date(at) = ?",
+            return db.execute("SELECT count(DISTINCT at) FROM sent WHERE date(at) = ?",
                               (datetime.now().date().isoformat(),)).fetchone()[0]
 
     def sent_log(self) -> List[Tuple[str, str]]:
-        """(video ID, kind of data) for every model call, oldest first. Kept after a video is deleted."""
+        """(video ID, kind of data) for every video in every model call, oldest first. Kept after a video is deleted."""
         with closing(self._connect()) as db:
             return db.execute("SELECT video_id, what FROM sent ORDER BY rowid").fetchall()
 

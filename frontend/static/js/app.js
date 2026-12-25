@@ -415,6 +415,7 @@ async function handleSendMessage() {
     const chatInput = document.getElementById("chatInput");
     const question = chatInput.value.trim();
     if (!question) return;
+    if (!VIDEO_ID && !ALL_VIDEOS.length) return alert("Upload and process a video first");
 
     appendMessage(question, false);
     chatInput.value = "";
@@ -426,7 +427,6 @@ async function handleSendMessage() {
         const payload = VIDEO_ID 
             ? { video_id: VIDEO_ID, question, include_timestamps: true }
             : { question, video_ids: ALL_VIDEOS.map(v => v.id) };
-        console.log(VIDEO_ID ? "Querying single video with payload:" : "Querying multiple videos with payload:", payload,VIDEO_ID);
         const endpoint = VIDEO_ID ? `${API_BASE}/query/ask` : `${API_BASE}/query/multi-video`;
 
         const res = await fetch(endpoint, {
@@ -436,7 +436,8 @@ async function handleSendMessage() {
         });
         
         const data = await res.json();
-        contentDiv.innerText = data.answer || "No response received.";
+        const problem = typeof data.detail === "string" ? data.detail : "No response received.";
+        contentDiv.innerText = data.answer || problem;
     } catch (e) { contentDiv.innerText = "Error connecting to Visi-Agent."; }
 }
 
@@ -464,8 +465,11 @@ function appendMessage(text, isAi) {
 
 function resetChat() {
     VIDEO_ID = null;
+    localStorage.removeItem("selectedVideo"); // so that a reload stays on all videos
     document.getElementById("videoInfo").classList.add("hidden");
-    document.getElementById("chatContainer").innerHTML = '<div class="empty-state"><p>Global Mode Active. Search all videos.</p></div>';
+    const chatTitle = document.querySelector(".header-info h2");
+    if (chatTitle) chatTitle.innerText = "All videos";
+    document.getElementById("chatContainer").innerHTML = '<div class="empty-state"><p>Questions now search all videos.</p></div>';
     renderLibrary();
 }
 

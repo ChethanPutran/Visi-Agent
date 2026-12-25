@@ -6,11 +6,11 @@ Status: agreed 2026-12-24
 
 ## Summary
 
-Visi-Agent answers natural-language questions about videos. Today it handles one video at a time and uses only what is said. This document records that system and the design for sixteen extensions.
+Visi-Agent answers natural-language questions about videos. It answers about one video or across several, and uses only what is said. This document records that system and the design for sixteen extensions.
 
 Work is split into three releases. Release 1 builds the foundation, duplicate detection, multi-video questions, and visual and sound questions. Live video, motion analysis and the live work assistant are future work.
 
-Duplicate detection (R5) is built; the other extensions are not. Every requirement is kept, and those outside this project are marked as future work. Videos are private by default, and nothing leaves the machine unless the video’s policy allows it.
+Duplicate detection (R5) and multi-video questions (R8) are built; the other extensions are not. Every requirement is kept, and those outside this project are marked as future work. Videos are private by default, and nothing leaves the machine unless the video’s policy allows it.
 
 ## Requirements and constraints
 
@@ -23,7 +23,7 @@ Duplicate detection (R5) is built; the other extensions are not. Every requireme
 | R5 | Recognise a video that was already uploaded | Working |
 | R6 | Reprocess only the changed parts of an edited video | Release 2 |
 | R7 | Say what changed from an earlier version | Release 2 |
-| R8 | Answer questions across several videos | Release 1 |
+| R8 | Answer questions across several videos | Working; no follow-ups yet |
 | R9 | Answer visual questions | Release 1 |
 | R10 | Answer questions about tone and sound | Release 1 |
 | R11 | Recreate tables, images and diagrams shown in a video | Release 2 |

@@ -1,8 +1,9 @@
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 
 from src.shared.storage.base import VectorStore
 
 EXCERPTS = 3  # best matches taken for a question; each covers two transcript lines, so at most six are sent
+EXCERPTS_ACROSS = 5  # the same, shared between all the videos of a multi-video question
 
 
 class VideoSearchTool:
@@ -13,7 +14,11 @@ class VideoSearchTool:
 
     def excerpts(self, query: str, k: int = EXCERPTS) -> List[Dict[str, Any]]:
         """The best-matching parts of the transcript, best first. Matches that share or touch lines are joined."""
-        results = self.vector_store.similarity_search(query, k=k)
+        return self._join(self.vector_store.similarity_search(query, k=k))
+
+    @staticmethod
+    def _join(results: List[Any]) -> List[Dict[str, Any]]:
+        """Turn matches of one video, best first, into excerpts without repeated lines."""
         lines: Dict[int, tuple] = {}
         best: Dict[int, int] = {}
         for rank, found in enumerate(results):
@@ -36,3 +41,19 @@ class VideoSearchTool:
         found = self.excerpts(query, k)
         if not found: return "No relevant content found."
         return "\n---\n".join(f"[transcript {e['start']}s-{e['end']}s] {e['text']}" for e in found)
+
+
+def search_across(stores: Dict[str, VectorStore], query: str, k: int = EXCERPTS_ACROSS) -> List[Dict[str, Any]]:
+    """The best matches over several videos, each with its `video_id`. The video with the best match comes first.
+
+    Every index uses the same embedding model, so their distances can be compared. A smaller distance is better.
+    """
+    found: List[Tuple[float, str, Any]] = [
+        (float(distance), video_id, match)
+        for video_id, store in stores.items()
+        for match, distance in store.similarity_search_with_score(query, k=k)]
+    matches: Dict[str, List[Any]] = {}
+    for _, video_id, match in sorted(found, key=lambda entry: entry[0])[:k]:
+        matches.setdefault(video_id, []).append(match)
+    return [{"video_id": video_id, **excerpt}
+            for video_id, of_video in matches.items() for excerpt in VideoSearchTool._join(of_video)]

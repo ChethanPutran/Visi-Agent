@@ -8,7 +8,10 @@ from src.services.query_services.app.contracts.query_schemas import (
     TemporalQueryRequest,
     ComparativeQueryRequest,
     SearchQueryRequest,
+    MultiVideoQueryRequest,
+    MultiVideoQueryResponse,
 )
+from src.services.llm_service.app.llm_service import NothingToSearch, UnknownVideo
 from src.services.query_services.app.handlers.query_service import QueryService
 from src.services.api_gateway.app.dependencies.services import get_query_service
 from src.shared.logging.logger import get_logger
@@ -197,10 +200,9 @@ async def get_query_suggestions(
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.post("/multi-video")
+@router.post("/multi-video", response_model=MultiVideoQueryResponse)
 async def query_multiple_videos(
-    question: str,
-    video_ids: List[str],
+    request: MultiVideoQueryRequest,
     query_service: QueryService = Depends(get_query_service)
 ):
     """
@@ -208,18 +210,15 @@ async def query_multiple_videos(
     """
     try:
         result = await query_service.query_multiple_videos(
-            video_ids=video_ids,
-            question=question
+            video_ids=request.video_ids,
+            question=request.question
         )
+        return MultiVideoQueryResponse(question=request.question, **result)
 
-        return {
-            "success": True,
-            "question": question,
-            "videos": video_ids,
-            "answer": result["answer"],
-            "per_video_answers": result.get("per_video_answers", {})
-        }
-
+    except UnknownVideo as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except NothingToSearch as e:
+        raise HTTPException(status_code=409, detail=str(e))
     except Exception as e:
         logger.error(f"Error in multi-video query: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))

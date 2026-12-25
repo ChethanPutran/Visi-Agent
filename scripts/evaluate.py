@@ -34,7 +34,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from src.services.llm_service.app.agent.core.video_agent import VideoAnalyticsAgent  # noqa: E402
-from src.services.llm_service.app.agent.tools.video_search import VideoSearchTool  # noqa: E402
+from src.services.llm_service.app.agent.tools.video_search import VideoSearchTool, search_across  # noqa: E402
 from src.services.llm_service.app.gate import OutboundGate  # noqa: E402
 from src.shared.config.settings import settings  # noqa: E402
 from src.shared.contracts.video_metadata import VideoMetadata, VideoPolicy  # noqa: E402
@@ -88,6 +88,35 @@ def search_scores(store: Any, questions: List[Dict[str, Any]]) -> Dict[str, Any]
             "first": sum(rank == 1 for rank in ranks.values()),
             "missed": [question for question, rank in ranks.items() if rank is None],
             "search_ms": 1000 * seconds / max(len(ranks), 1)}
+
+
+async def evaluate_across(paths: List[Path], embeddings: Any) -> Dict[str, Any]:
+    """Put every question to all the sets at once, as a multi-video question, and see if the right one is picked."""
+    sets = {path.stem: json.loads(path.read_text()) for path in paths}
+    with tempfile.TemporaryDirectory() as temporary:
+        stores = {name: await index(made, Path(temporary) / name, embeddings) for name, made in sets.items()}
+        total, found, first, missed = 0, 0, 0, []
+        for name, made in sets.items():
+            for question in made["questions"]:
+                if question["answer_at"] is None:
+                    continue
+                start, end = question["answer_at"]
+                excerpts = search_across(stores, question["question"])
+                total += 1
+                first += excerpts[0]["video_id"] == name
+                if any(e["video_id"] == name and e["start"] < end and e["end"] > start for e in excerpts):
+                    found += 1
+                else:
+                    missed.append(f"{name}: {question['question']}")
+    return {"videos": len(sets), "answerable": total, "found": found, "right_video_first": first, "missed": missed}
+
+
+def report_across(result: Dict[str, Any]) -> None:
+    print(f"\nall {result['videos']} sets asked together")
+    print(f"  answer among the excerpts sent: {result['found']}/{result['answerable']}")
+    print(f"  right video listed first:        {result['right_video_first']}/{result['answerable']}")
+    for question in result["missed"]:
+        print(f"  missed: {question}")
 
 
 def words(text: str) -> List[str]:
@@ -284,7 +313,8 @@ def main() -> None:
     embeddings = VectorStoreService("faiss").provider.embedding_model
 
     left = arguments.calls if arguments.gemini else 0
-    for path in arguments.sets or sorted((ROOT / "evaluation").glob("*.json")):
+    paths = arguments.sets or sorted((ROOT / "evaluation").glob("*.json"))
+    for path in paths:
         if arguments.gemini and left <= 0:
             print(f"\n{path.stem}: skipped, the {arguments.calls} calls are used up")
             continue
@@ -294,6 +324,8 @@ def main() -> None:
         if arguments.speech:
             from src.services.video_processing.app.processors.audio.transcriber import Transcriber
             report_speech(asyncio.run(evaluate_speech(path, embeddings, Transcriber().transcribe_audio)))
+    if len(paths) > 1:
+        report_across(asyncio.run(evaluate_across(paths, embeddings)))
 
 
 if __name__ == "__main__":
