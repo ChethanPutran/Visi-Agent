@@ -1,3 +1,4 @@
+import os
 """
 Local filesystem storage provider
 """
@@ -31,7 +32,10 @@ class LocalStorageProvider(StorageProvider):
     
     
     def _get_full_path(self, file_path: str) -> Path:
-        """Convert relative path to absolute path"""
+        """Convert relative path to absolute path. A path that leads out of the storage folder is refused."""
+        base = os.path.normpath(os.path.abspath(self.base_path))
+        if not os.path.normpath(os.path.join(base, file_path)).startswith(base + os.sep):
+            raise ValueError("The path leads outside the storage folder")
         return self.base_path / file_path
     
     async def save_file(self, file: BinaryIO, file_path: str) -> str:

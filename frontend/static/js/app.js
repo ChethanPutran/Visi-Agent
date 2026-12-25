@@ -707,6 +707,19 @@ async function handleSendMessage() {
     } catch (e) { contentDiv.innerText = "Error connecting to Visi-Agent."; }
 }
 
+/** Markdown from a model as HTML that can only show text: nothing in it can fetch an address. A model can be
+ * led by text in a video to name one that would receive what is in it. */
+function safeHtml(markdown) {
+    return DOMPurify.sanitize(marked.parse(markdown), {
+        ALLOWED_TAGS: ["p", "br", "hr", "strong", "em", "b", "i", "del", "sup", "sub", "code", "pre", "blockquote",
+                       "ul", "ol", "li", "h1", "h2", "h3", "h4", "h5", "h6", "table", "thead", "tbody", "tr", "th",
+                       "td", "span"],
+        ALLOWED_ATTR: ["class", "colspan", "rowspan", "align"],
+        ALLOW_DATA_ATTR: false,
+        FORBID_TAGS: ["img"],
+    });
+}
+
 function appendMessage(text, isAi) {
     const container = document.getElementById("chatContainer");
     const empty = container.querySelector(".empty-state");
@@ -720,8 +733,7 @@ function appendMessage(text, isAi) {
     `;
     const content = wrapper.querySelector(".message-content");
     if (isAi) {
-        // No pictures: a model can be led by text in a video to name an address that would receive what is in it
-        content.innerHTML = DOMPurify.sanitize(marked.parse(text), { FORBID_TAGS: ["img"] });
+        content.innerHTML = safeHtml(text);
     } else {
         content.textContent = text;
     }
@@ -921,7 +933,7 @@ async function fetchSummary() {
     document.getElementById("summarySection").classList.remove("hidden");
     const output = document.getElementById("summaryOutput");
     if (res.ok) {
-        output.innerHTML = DOMPurify.sanitize(marked.parse(data.summary));
+        output.innerHTML = safeHtml(data.summary);
     } else {
         output.textContent = data.detail || "Could not load the summary";
     }

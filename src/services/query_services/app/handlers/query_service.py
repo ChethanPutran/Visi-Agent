@@ -4,7 +4,7 @@ from typing import Dict, Any, List
 
 from src.shared.storage.repository.chat_repository import ChatRepository
 from src.shared.logging.logger import get_logger
-from src.services.llm_service.app.llm_service import LLMService
+from src.services.llm_service.app.llm_service import LLMService, UnknownVideo
 
 logger = get_logger(__name__)
 
@@ -41,7 +41,7 @@ class QueryService:
                            max_results: int,
                            cite: bool = False
                            ):
-        
+        await self._require_video(video_id)
         history = await self.repository.get_chat_history(video_id)  
 
         if history:
@@ -77,9 +77,16 @@ class QueryService:
          
         return result
     
+    async def _require_video(self, video_id: str) -> None:
+        """A chat is kept under the video's ID, so nothing but the ID of a video in the library may name one."""
+        if await self.llm_service.video_repo.get_video_metadata(video_id) is None:
+            raise UnknownVideo("Video not found")
+
     @staticmethod
     def _reply(answer: str, sources: list, frames: bool = False) -> dict:
         """A saved answer, with the times behind it so that they can be shown again."""
+        # An answer given what is shown on screen is marked, so that it is held back if the video stops being Full
+        frames = frames or any("(seen)" in source.get("text", "") for source in sources)
         reply = {"role": "assistant", "content": answer,
                  "sources": [{key: source[key] for key in ("video_id", "start", "end")} for source in sources]}
         return {**reply, "frames": True} if frames else reply
@@ -95,6 +102,8 @@ class QueryService:
         return kept
 
     async def look(self, question: str, sources: list, video_id: str | None) -> dict:
+        if video_id:
+            await self._require_video(video_id)
         result = await self.llm_service.look(question, sources)
         if video_id:
             await self._save_exchange(video_id, question, self._reply(result["answer"], result["sources"], frames=True))
@@ -112,6 +121,8 @@ class QueryService:
         return f"data:image/jpeg;base64,{base64.b64encode(jpeg).decode('ascii')}"
 
     async def recreate(self, source: dict, video_id: str | None) -> dict:
+        if video_id:
+            await self._require_video(video_id)
         result = await self.llm_service.recreate(source["video_id"], source["start"], source["end"])
         if video_id:
             minutes, seconds = divmod(int(result["at"]), 60)
@@ -128,7 +139,7 @@ class QueryService:
 
     async def get_chat_history(self,
                            video_id: str):
-        
+        await self._require_video(video_id)
         history = await self.repository.get_chat_history(video_id) 
 
         # Exclude the system prompt and return only user-assistant interactions

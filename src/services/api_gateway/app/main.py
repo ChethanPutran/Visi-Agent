@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
+from src.services.api_gateway.app.middleware.origin import OwnPagesOnly
 
 
 from src.shared.config.settings import settings
@@ -131,10 +132,13 @@ def create_app() -> FastAPI:
     app.mount("/static/thumbnails", StaticFiles(directory=thumbnails), name="thumbnails")
 
 
+    # There is no login, so a web page from anywhere else must not be able to use the API through the browser.
+    # "*" would let every page in, so it is not honoured
+    origins = [o for o in settings.CORS_ORIGINS if o != "*"] + ["http://localhost:5000", "http://127.0.0.1:5000"]
+    app.add_middleware(OwnPagesOnly, origins=origins)
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[*settings.CORS_ORIGINS,
-                       "http://localhost:5000", "http://127.0.0.1:5000"],
+        allow_origins=origins,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],

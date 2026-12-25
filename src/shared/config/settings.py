@@ -70,7 +70,7 @@ class Settings(BaseSettings):
     SECRET_KEY: SecretStr = Field(default=SecretStr("dev-secret-key-change-me"), validation_alias="SECRET_KEY")
     
     # --- Security ---
-    ALLOWED_HOSTS: List[str] = ["*"]
+    ALLOWED_HOSTS: List[str] = ["localhost", "127.0.0.1"]  # names the API answers to
     
     # --- Infrastructure Providers ---
     STORAGE_PROVIDER: StorageProviders = StorageProviders.LOCAL # local,  s3, minio, azure, gcs, redis
@@ -179,7 +179,7 @@ class Settings(BaseSettings):
     ENABLE_DOCS: bool = True
 
     # --- CORS Settings ---
-    CORS_ORIGINS: Any = ["*"] 
+    CORS_ORIGINS: Any = []  # pages besides the app's own that may use the API
     
 
     @field_validator("CORS_ORIGINS", mode="before")
