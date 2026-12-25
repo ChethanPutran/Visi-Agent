@@ -225,8 +225,7 @@ class MultiVideoQueryRequest(BaseModel):
     video_ids: List[str] = Field(
         ...,
         min_length=1,
-        max_length=100,  # the page sends the whole library; only the best excerpts go to the model
-        description="List of video IDs to query"
+        description="List of video IDs to query"  # no upper limit: the page sends the whole library
     )
     question: str = Field(..., min_length=1, description="Question about the videos")
     compare_videos: bool = Field(
