@@ -2,7 +2,7 @@
 
 Purpose: decide how consented people, places and objects are recognised without exposing them (R18, R19).
 
-Status: private face matching built (error rates not measured); entity memory built for places and for distinctive objects
+Status: private face matching built (error rates measured on still photos only); entity memory built for places and for distinctive objects
 
 ## Private face matching (R18)
 
@@ -31,8 +31,17 @@ The video itself must also stay local. Matching runs only on videos with the Pri
   grouped. Results are not saved; `data/people/audit.log` records actions with profile and video IDs, no names.
 - Consent is a box the person enrolling ticks. The program cannot check it, and the law on face data, such as India’s
   DPDP Act, is the owner’s to meet.
-- **Error rates are not measured.** The threshold is the model authors’. It has only been tried on drawn faces. Run
-  `scripts/measure_faces.py` on pictures of people who have consented before relying on it.
+- **Error rates** were measured on Labeled Faces in the Wild, still news photos, with three pictures for each enrolled
+  person and as many strangers. A match needs 0.45; the model authors’ 0.363 is still used to group a video’s faces.
+
+  | Enrolled | Threshold | Enrolled person named | Wrong name | Stranger given a name |
+  | --- | --- | --- | --- | --- |
+  | 100 | 0.363 | 99.3% | 0% | 14.3% |
+  | 100 | 0.45 | 98.7% | 0% | 1.0% |
+  | 55, other people | 0.45 | 98.8% | 0% | 0% |
+
+  Video is blurrier and faces turn more, and rates can differ between groups of people, so measure again with
+  `scripts/measure_faces.py` on pictures like yours.
 
 | Tool | Note |
 | --- | --- |

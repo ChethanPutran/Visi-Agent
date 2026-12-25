@@ -50,7 +50,7 @@ Requirements are never removed; work that does not fit this project stays under 
 14. [x] Online item search, R13 ([D05](docs/design/d05-visual-and-sound.md)): a boxed item is described and linked to
     shop searches. Comparing pictures and showing prices needs a search service (Future work).
 15. [x] Private face matching, R18 ([D06](docs/design/d06-people-and-entities.md)): the People tab, this computer only,
-    behind a passphrase. Still to do: measure error rates on consented pictures (`scripts/measure_faces.py`).
+    behind a passphrase. Error rates measured on still photos; still to do: on video of consenting people.
 16. [x] Entity memory, R19 ([D06](docs/design/d06-people-and-entities.md)): places and distinctive objects are recognised
     across videos. Still to do: limits checked on real footage.
 
