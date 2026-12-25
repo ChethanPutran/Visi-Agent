@@ -43,14 +43,14 @@ def test_general_chat_sends_nothing_from_the_videos(repo: Repo, routed) -> None:
 @pytest.mark.parametrize("decision", ["SEARCH", "I think it is chat", "CHAT:"])
 def test_anything_else_is_searched(repo: Repo, routed, decision: str) -> None:  # noqa: F811
     calls = routed(decision)
-    result, llm = ask(repo, "how long does the bread bake")
+    result, llm = ask(repo, "is the bread baked for an hour")
     assert result["reply"] == "From the videos." and result["sources"]
     assert len(calls) == 2 and "bread" in calls[1] and llm.gate.remaining() == 3
 
 
 def test_the_evaluation_does_not_route(repo: Repo, routed) -> None:  # noqa: F811
     calls = routed("CHAT: no")
-    result, _ = ask(repo, "how long does the bread bake", route=False)
+    result, _ = ask(repo, "is the bread baked for an hour", route=False)
     assert len(calls) == 1 and result["sources"]
 
 
@@ -72,3 +72,12 @@ def test_a_question_for_a_fact_is_not_to_be_answered_from_general_knowledge() ->
 
     # A real model answered this one itself; only a real model can show that the rule is followed
     assert "even if you think you know a general answer" in rules and "SEARCH" in rules
+
+
+@pytest.mark.parametrize("question", ["When do we open the cafe?", "and how much is a flat white", "who ordered bread"])
+def test_a_question_for_a_fact_is_searched_without_asking_the_router(repo: Repo, routed, question: str) -> None:  # noqa: F811
+    calls = routed("CHAT: We open at 9 AM.")
+
+    result, _ = ask(repo, question)
+
+    assert result["reply"] == "From the videos." and len(calls) == 1

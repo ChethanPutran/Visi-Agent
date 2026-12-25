@@ -249,7 +249,7 @@ class LLMService:
                     "success": False,
                     "error": f"Video {video_id} not loaded: {load_result.get('error', 'Unknown error')}"
                 }
-        if settings.ROUTE_MESSAGES and not record and not cite:
+        if settings.ROUTE_MESSAGES and not record and not cite and not small_talk.asks_for_fact(question):
             with self.gate.sending(video_id, "question and chat"):
                 reply = await self.sessions[video_id].agent.reply_without_videos(question, chat_history)
             if reply:
@@ -304,7 +304,7 @@ class LLMService:
 
         allowed = [video_id for video_id in stores if self.gate.allows(video_id)]
         note = self._why_local_across(allowed)
-        if not note and route and not cite and settings.ROUTE_MESSAGES:
+        if not note and route and not cite and settings.ROUTE_MESSAGES and not small_talk.asks_for_fact(question):
             with self.gate.sending(allowed, "question"):
                 reply = await self._new_agent().reply_without_videos(question, [])
             if reply:

@@ -71,6 +71,8 @@ Spoken questions become text and then follow the same path as typed ones. Start 
 
 - Each question carries the playback time, so “who is that?” refers to the right frame.
 - Show the transcribed text so the user can correct it.
+- A question for a time, place, person or number is searched without asking the router, which was seen inventing an
+  answer. A follow-up (“and who before that?”) is also searched with the question before it.
 - **Hands-free (step 17):** a box on the chat page. The browser notices speech by its level, ends an utterance after 1.5
   seconds of quiet, and the local Whisper model writes it. It is asked only if it starts with “computer”; anything else is
   dropped. Use headphones, or a playing video is heard too. Streaming transcription, spoken replies and interrupting
