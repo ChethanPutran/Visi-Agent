@@ -1,4 +1,12 @@
+# The owner's videos, transcripts, logs and keys never go into an image
+data/
+logs/
+temp/
+.env*
+.venv/
+.git
+.claude/
 __pycache__/
 *.pyc
-.env*
-.git
+*.egg-info/
+.pytest_cache/

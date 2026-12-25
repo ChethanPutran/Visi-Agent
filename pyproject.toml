@@ -2,11 +2,12 @@
 name = "visi_agent"
 version = "0.1.0"
 dependencies = [
-    "pydantic>=2.12.5",
-    "opencv-python",
-    "pinecone==8.1.0",
+    "aiofiles",
+    "boto3",
+    "faiss-cpu",
     "fastapi",
     "Flask",
+    "jinja2",
     "langchain",
     "langchain-chroma",
     "langchain-community",
@@ -15,18 +16,24 @@ dependencies = [
     "langchain-huggingface",
     "langchain-openai",
     "langchain-text-splitters",
-    "mcp",
     "numpy",
-    "uvicorn",
-    "whisper-openai",
+    "openai-whisper",
+    "opencv-python-headless",
+    "pinecone==8.1.0",
+    "psutil",
+    "pydantic>=2.12.5",
+    "pydantic-settings",
+    "python-multipart",
     "redis",
-    "celery",
-    "openai-whisper", 
-    "ffmpeg-python"
+    "sentence-transformers",
+    "torch",
+    "transformers",
+    "uvicorn",
 ]
 
 [tool.setuptools.packages.find]
 where = ["."]
+include = ["src*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
@@ -44,11 +51,6 @@ filterwarnings = [
 test = [
     "pytest",
     "httpx",
-    "anyio",
-    "pytest-asyncio",
-    "pytest-tornasync",
-    "pytest-trio",
-    "pytest-twisted"
 ]
 
 [project.scripts]
