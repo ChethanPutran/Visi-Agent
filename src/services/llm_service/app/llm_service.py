@@ -440,8 +440,15 @@ class LLMService:
             raise CannotLook("These parts have no picture to look at.")
         model = chat_model(vision_model_name(), [self.gate.handler], reasoning=models.reasoning_level("vision"))
         sent = list(dict.fromkeys(frame["video_id"] for frame in frames))
-        with self.gate.sending(sent, "video names, video frames and question", full=True):
-            answer = await second_look.ask(model, question, frames, names)
+        # A moment has one picture, so the words around it go too: they often say who or what is shown
+        speech = []
+        for part in parts:
+            if part["end"] <= part["start"] and part["video_id"] in sent:
+                transcript = await self.video_repo.get_transcript(part["video_id"]) or {}
+                speech.append(recreate.speech_near(transcript.get("segments", []), part["start"], part["end"]))
+        what = "video names, video frames and question" + (", and the speech around them" if any(speech) else "")
+        with self.gate.sending(sent, what, full=True):
+            answer = await second_look.ask(model, question, frames, names, " ".join(speech).strip())
         return {"answer": answer, "sources": [part for part in parts if part["video_id"] in sent]}
 
     async def recreate(self, video_id: str, start: float, end: float) -> Dict[str, Any]:

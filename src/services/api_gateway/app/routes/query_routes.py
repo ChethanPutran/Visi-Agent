@@ -1,4 +1,6 @@
-from fastapi import APIRouter, HTTPException, Depends
+import asyncio
+
+from fastapi import APIRouter, File, HTTPException, Depends, UploadFile
 from typing import Any, Dict, List
 
 from src.services.query_services.app.contracts.query_schemas import (
@@ -15,6 +17,7 @@ from src.services.query_services.app.contracts.query_schemas import (
     MultiVideoQueryResponse,
 )
 from src.services.llm_service.app.llm_service import CannotLook, NothingToSearch, UnknownVideo
+from src.services.query_services.app.handlers import spoken
 from src.services.query_services.app.handlers.query_service import QueryService
 from src.services.api_gateway.app.dependencies.services import get_query_service
 from src.shared.logging.logger import get_logger
@@ -74,6 +77,21 @@ async def recreate_visual(
         # The kind only: a provider's message can quote what was sent
         logger.error(f"Could not recreate from a frame: {type(e).__name__}")
         raise HTTPException(status_code=502, detail=f"The model could not read the frame ({type(e).__name__})")
+
+
+@router.post("/transcribe")
+async def transcribe_question(audio: UploadFile = File(...)) -> Dict[str, str]:
+    """The words of a spoken question, to check before asking it. Nothing is sent anywhere or saved."""
+    recording = await audio.read(spoken.LARGEST + 1)
+    if len(recording) > spoken.LARGEST:
+        raise HTTPException(status_code=413, detail="The recording is too long. Ask a shorter question.")
+    try:
+        return {"text": await asyncio.to_thread(spoken.words, recording)}
+    except spoken.NotHeard as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    except Exception as e:
+        logger.error(f"Could not transcribe a spoken question: {type(e).__name__}")
+        raise HTTPException(status_code=500, detail=f"Speech could not be turned into text ({type(e).__name__})")
 
 
 @router.post("/ask", response_model=VideoQueryResponse)
