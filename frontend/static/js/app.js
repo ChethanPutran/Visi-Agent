@@ -163,6 +163,7 @@ function watchStatus(id) {
         }
         clearInterval(poller);
         WATCHED.delete(id);
+        listVideos(); // the library shows each video's state
     }, 1000);
 }
 
@@ -555,6 +556,7 @@ async function replaceVideo(video, file) {
         if (VIDEO_ID === video.id) resetChat(); // what is on screen is about the old version
         await listVideos();
         showStatusCounts();
+        watchStatus(video.id); // the server processes the new file straight away
     } catch (e) { alert("Error connecting to Visi-Agent."); }
 }
 

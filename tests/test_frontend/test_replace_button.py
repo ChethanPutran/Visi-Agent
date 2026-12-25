@@ -25,11 +25,13 @@ window.confirm = () => true;
 <script>
 window.onload = null;
 showStatusCounts = () => {};
+const watched = [];
+watchStatus = id => watched.push(id);
 ALL_VIDEOS = [{id: "v1", filename: "a.mp4"}];
 renderLibrary();
 const buttons = document.querySelectorAll(".btn-replace").length;
 replaceVideo(ALL_VIDEOS[0], new File(["x"], "edited.mp4")).then(() => {
-  document.getElementById("result").textContent = JSON.stringify({buttons, request: requests[0]});
+  document.getElementById("result").textContent = JSON.stringify({buttons, request: requests[0], watched});
 });
 </script>"""
 
@@ -53,3 +55,7 @@ def test_the_new_file_is_sent_for_that_video(shown: dict) -> None:
     assert shown["buttons"] == 1
     assert shown["request"]["url"].endswith("/videos/v1/replace")
     assert (shown["request"]["method"], shown["request"]["file"]) == ("POST", "edited.mp4")
+
+
+def test_the_new_processing_run_is_followed(shown: dict) -> None:
+    assert shown["watched"] == ["v1"]

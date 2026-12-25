@@ -1001,3 +1001,10 @@ body {
 .evidence video { flex-basis: 100%; max-width: 640px; border-radius: 6px; }
 .btn-replace { background: none; border: none; color: inherit; opacity: 0.6; cursor: pointer; }
 .btn-replace:hover { opacity: 1; }
+
+/* Narrow windows: one column, instead of three that run off the side */
+@media (max-width: 899px) {
+    .main-grid { grid-template-columns: minmax(0, 1fr); }
+    #chatView select, #chatView input { max-width: 100%; }
+    #settingsView, #evaluationView { overflow-x: auto; }
+}
