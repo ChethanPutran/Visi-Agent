@@ -1,3 +1,4 @@
+import re
 from typing import List, Optional
 
 from langchain.agents import create_agent
@@ -23,6 +24,19 @@ from ...models import answer_model_name, chat_model, reasoning_level
 from ... import cite as citing
 
 logger = get_logger(__name__)
+
+# Words that point back at something said before, so that the question cannot be searched for on its own
+POINTS_BACK = re.compile(r"^\W*(and|also|then|what about|how about)\b|\b(that|it|this|those|he|she|they|them|him|her|there)\b",
+                         re.IGNORECASE)
+
+
+def follow_up_search(question: str, earlier: List[dict]) -> Optional[str]:
+    """For a follow-up, the question before it together with this one. None for a question that stands alone."""
+    if not POINTS_BACK.search(question):
+        return None
+    before = next((m["content"] for m in reversed(earlier) if m["role"] == "user"), None)
+    return f"{before} {question}" if before else None
+
 
 class VideoAnalyticsAgent:
     search_tool_instance: VideoSearchTool
@@ -130,9 +144,10 @@ class VideoAnalyticsAgent:
             # chat_history ends with the current question. Send the matching excerpts with it,
             # because the model cannot be relied on to call the search tool by itself.
             earlier = [m for m in chat_history[:-1] if m["role"] != "system"]
-            found = self.search_tool_instance.excerpts(question, citing.EXCERPTS if cite else EXCERPTS)
+            also = follow_up_search(question, earlier)
+            found = self.search_tool_instance.excerpts(question, citing.EXCERPTS if cite else EXCERPTS, also=also)
             if cite:  # the model cites single lines, so that each claim gets the time of its own
-                lines = self.search_tool_instance.excerpts(question, citing.EXCERPTS, each_line=True)
+                lines = self.search_tool_instance.excerpts(question, citing.EXCERPTS, each_line=True, also=also)
                 excerpts = citing.number(lines)
             else:
                 excerpts = self.search_tool_instance.format(found)

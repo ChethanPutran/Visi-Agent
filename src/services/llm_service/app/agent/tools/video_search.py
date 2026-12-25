@@ -1,4 +1,4 @@
-from typing import Any, Callable, Dict, List, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from src.shared.storage.base import VectorStore
 
@@ -34,12 +34,16 @@ class VideoSearchTool:
     def __init__(self, vector_store: VectorStore):
         self.vector_store = vector_store
 
-    def excerpts(self, query: str, k: int = EXCERPTS, each_line: bool = False) -> List[Dict[str, Any]]:
+    def excerpts(self, query: str, k: int = EXCERPTS, each_line: bool = False,
+                 also: Optional[str] = None) -> List[Dict[str, Any]]:
         """The best-matching parts of the transcript, best first. Matches that share or touch lines are joined, unless
-        each line is wanted with its own time.
+        each line is wanted with its own time. The best matches of `also` are added, for a follow-up question.
         """
-        ranked = _once(self.vector_store.similarity_search(query, k=EVERY), lambda match: match)
-        return self._join(_with_each_kind(ranked, k, lambda match: match), each_line)
+        best = []
+        for wanted in filter(None, (query, also)):
+            ranked = _once(self.vector_store.similarity_search(wanted, k=EVERY), lambda match: match)
+            best += _with_each_kind(ranked, k, lambda match: match)
+        return self._join(best, each_line)
 
     @staticmethod
     def _join(results: List[Any], each_line: bool = False) -> List[Dict[str, Any]]:

@@ -15,6 +15,17 @@ REPLIES = (
 )
 
 
+# Questions that can only be about something in particular. The routing model was seen answering one
+# of these itself, with made-up opening hours, although told not to
+FACT = re.compile(r"(and |so |but )?(when|where|who (?!are you)|whose|how (much|many|long|far|old)|"
+                  r"what (time|date|day|price)|which)\b")
+
+
+def asks_for_fact(message: str) -> bool:
+    """Whether the message must be searched for, without asking a model whether it needs the videos."""
+    return bool(FACT.match(" ".join(re.sub(r"[^\w\s]", " ", message.lower()).split())))
+
+
 def reply_to(message: str) -> Optional[str]:
     """The reply if the message is only small talk, else None."""
     said = " ".join(re.sub(r"[^\w\s]", " ", message.lower()).split())
