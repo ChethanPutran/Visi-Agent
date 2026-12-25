@@ -37,6 +37,6 @@ the search was widened.
 
 **Not working or missing:**
 
-- Picture: described only for Full videos, and only when a model is set for reading frames. It has run on real models, but how well visual questions are answered is not measured. Sound and music are not read.
+- Picture: described only for Full videos, and only when a model is set for reading frames. It has run on real models, but how well visual questions are answered is not measured. Sounds other than speech are named by a local model and searched; how well questions about them are answered is not measured, and tone of voice is not heard.
 - Temporal, comparison, search and suggestion queries are empty stubs.
 - Detailed health check and the `/api/v1/query/` page return errors.

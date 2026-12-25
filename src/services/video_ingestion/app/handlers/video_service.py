@@ -431,6 +431,7 @@ class VideoService:
             scenes=[SceneDescription(start=f.get("start", f.get("start_time", 0)),
                                      end=f.get("end", f.get("end_time", 0)), description=f["description"])
                     for f in frames if f.get("description")],
+            sounds=await self.repository.get_sounds(video_id),
             summary=await self.repository.get_summary(video_id),
             chunks=dict(Counter(c.track.value for c in self.repository.catalogue.get_chunks(video_id))))
 
@@ -574,6 +575,12 @@ class VideoService:
         # Save frames data
         if result.get("frames"):
             await self.repository.save_frames(video_id, result["frames"])
+
+        # An empty list is saved too: it replaces what an earlier run heard
+        if result.get("sounds") is not None:
+            await self.repository.save_sounds(video_id, result["sounds"])
+
+        if result.get("frames") or result.get("sounds") is not None:
             await self._reindex(video_id)
 
         # Cache results

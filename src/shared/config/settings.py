@@ -92,6 +92,10 @@ class Settings(BaseSettings):
     WHISPER_MODEL: str = "base"
     WHISPER_DEVICE: str = "cuda" if os.path.exists("/dev/nvidia0") else "cpu"
     
+    # Name the sounds other than speech (music, applause, a siren) with a local model, downloaded once
+    SOUND_ENABLED: bool = True
+    SOUND_MODEL: str = "MIT/ast-finetuned-audioset-10-10-0.4593"
+
     # --- Vector DB ---
     VECTOR_PROVIDER: VectorDBType = VectorDBType.FAISS
     VECTOR_DB_PATH: str = "./data/vectors"

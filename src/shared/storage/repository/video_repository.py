@@ -265,6 +265,20 @@ class VideoRepository:
             if file_obj:
                 file_obj.close()
 
+    async def save_sounds(self, video_id: str, sounds: List[Dict[str, Any]]) -> None:
+        """Save the sounds heard besides speech"""
+        await self.storage.save_file(BytesIO(json.dumps(sounds, indent=2).encode("utf-8")), f"sounds/{video_id}.json")
+
+    async def get_sounds(self, video_id: str) -> List[Dict[str, Any]]:
+        if self.storage is None:
+            return []
+        text = await self._read_text(f"sounds/{video_id}.json")
+        return json.loads(text) if text else []
+
+    async def has_observations(self, video_id: str) -> bool:
+        """Whether there is anything besides speech to search: sounds, or frames of a video that is still Full."""
+        return bool(await self.get_sounds(video_id) or await self._shown(video_id))
+
     @staticmethod
     def _is_video_id(video_id: str) -> bool:
         """True only for a complete ID in the form upload_video creates"""
@@ -292,6 +306,7 @@ class VideoRepository:
         fixed_paths = [f"transcripts/{video_id}.{ext}" for ext in ("json", "txt", "srt")] + [
             f"summaries/{video_id}.txt",
             f"frames/{video_id}.json",
+            f"sounds/{video_id}.json",
             f"status/{video_id}.json",
             f"chat/{video_id}/history.json",
         ]
@@ -389,7 +404,8 @@ class VideoRepository:
         lines = [[number, segment["start"], segment["end"], segment["text"].strip()] for number, segment in enumerate(
             s for s in transcript.get("segments", []) if s.get("text", "").strip())]
         shown = await self._shown(video_id)
-        if not lines and not shown:
+        sounds = await self.get_sounds(video_id)
+        if not lines and not shown and not sounds:
             raise ValueError(f"No speech found in the transcript of video {video_id}")
         documents = []
         for first in range(max(len(lines) - window + 1, 1) if lines else 0):
@@ -406,6 +422,13 @@ class VideoRepository:
             documents.append(Document(
                 page_content=entry["description"],
                 metadata={"type": "visual", "index": INDEX_VERSION, "start": line[1], "end": line[2],
+                          "lines": [line]}))
+        for number, entry in enumerate(sounds):
+            names = ", ".join(entry["sounds"])
+            line = [2_000_000 + 2 * number, entry["start"], entry["end"], f"(heard) {names}"]
+            documents.append(Document(
+                page_content=f"Sounds heard: {names}",
+                metadata={"type": "sound", "index": INDEX_VERSION, "start": line[1], "end": line[2],
                           "lines": [line]}))
         if not await self.vector_store.create_vector_from_documents(documents, video_id):
             raise RuntimeError(f"Could not build the search index for video {video_id}")

@@ -114,6 +114,12 @@ class SceneDescription(BaseModel):
     description: str
 
 
+class HeardSound(BaseModel):
+    start: float
+    end: float
+    sounds: List[str]
+
+
 class VideoDetails(BaseModel):
     """Everything saved about a video and its latest processing run"""
     video_id: str
@@ -128,5 +134,6 @@ class VideoDetails(BaseModel):
     status: Optional[VideoProcessingStatus] = None
     transcript: List[Dict[str, Any]] = []  # start, end, text
     scenes: List[SceneDescription] = []
+    sounds: List[HeardSound] = []
     summary: Optional[str] = None
     chunks: Dict[str, int] = {}  # speech, sound and picture

@@ -2,7 +2,7 @@
 
 Purpose: decide how pictures and sound are indexed, recreated and used to find items online (R9, R10, R11, R13).
 
-Status: visual indexing built for Full videos; sound, local tools and recreation are design
+Status: visual indexing built for Full videos, and sounds named locally for every video; tone, other local tools and recreation are design
 
 ## Visual, sound and recreating content
 
@@ -22,6 +22,12 @@ Working by chunk lets an edited video reuse unchanged results. Group several chu
 Built so far: one frame per change of scene (at most 24), sent eight to a request to `VISION_MODEL`. Descriptions and
 on-screen text are saved with the video, indexed beside the speech while it stays Full, and deleted with it. Sound and
 music are not read, and other videos get no visual index.
+
+Sound, as built: a local Audio Spectrogram Transformer trained on AudioSet (`SOUND_MODEL`, about 350 MB, downloaded once)
+names what it hears in each 10 seconds of every video, leaving speech to the transcript. The names are saved with the
+video, searched beside the speech (the best one is always sent), and deleted with it. They are words, so a Text only or
+Full video may send them; a Private video sends nothing. Audio itself is never sent. Tone of voice and the name of a
+piece of music are not heard. How well questions about sound are answered is not measured.
 
 For Private and Text only videos, use local tools, run one at a time:
 

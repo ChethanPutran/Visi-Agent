@@ -338,7 +338,8 @@ class LLMService:
             # One line, so that a name cannot pass for another excerpt
             names[video_id] = " ".join(metadata.filename.split())
             transcript = await self.video_repo.get_transcript(video_id)
-            if not transcript or not any(s.get("text", "").strip() for s in transcript.get("segments", [])):
+            said = transcript and any(s.get("text", "").strip() for s in transcript.get("segments", []))
+            if not transcript or not (said or await self.video_repo.has_observations(video_id)):
                 unprocessed.append(video_id)
                 continue
             if not await self.video_repo.vector_store_exists(video_id):
