@@ -6,6 +6,7 @@ import asyncio
 import json
 import re
 import time
+import uuid
 from datetime import datetime
 from io import BytesIO
 from pathlib import Path
@@ -16,7 +17,8 @@ from src.services.llm_service.app.judge import judge_name
 from src.services.llm_service.app.llm_service import LLMService
 from src.services.llm_service.app.models import ModelUnavailable, answer_model_name, reasoning_level
 from src.services.query_services.app.contracts.evaluation_schemas import (
-    EvaluationExcerpt, EvaluationMode, EvaluationOverview, EvaluationQuestion, EvaluationResult, EvaluationRun,
+    EvaluationExcerpt, EvaluationMode, EvaluationOverview, EvaluationProgress, EvaluationQuestion, EvaluationResult, EvaluationRun,
+    EvaluationRunDetail,
     EvaluationVideo,
     JudgeScores, RetrievalMetrics, Verdict)
 from src.services.query_services.app.domain.grading import is_correct, word_errors, words
@@ -45,11 +47,83 @@ class NoEvaluationSet(Exception):
     """The sample videos have not been made, or there is no such question."""
 
 
+class RunInProgress(Exception):
+    """Only one "Run all" at a time."""
+
+
+class NothingToResume(Exception):
+    """No run to continue."""
+
+
 class EvaluationService:
     def __init__(self, llm_service: LLMService, videos: VideoRepository, storage: StorageProvider):
         self.llm_service = llm_service
         self.videos = videos
         self.storage = storage
+        self.progress: Optional[EvaluationProgress] = None  # of the latest "Run all"
+        self._task: Optional[asyncio.Task] = None  # held, or it could be collected while it runs
+
+    async def start_run(self, mode: EvaluationMode, resume: bool = False) -> EvaluationProgress:
+        """Run every question in the background, one after another.
+
+        With `resume`, carries on the last run of this mode: what it got an answer for is not asked again.
+        """
+        if self.progress and self.progress.running:
+            raise RunInProgress("An evaluation is already running. Stop it, or wait for it to finish.")
+        # Taken before the first await, so that two requests cannot both start
+        self.progress = progress = EvaluationProgress(run_id=uuid.uuid4().hex, mode=mode, total=0)
+        try:
+            progress.total = len((await self._truth())["questions"])
+            if resume:
+                found = await self._unfinished(mode, progress.total)
+                if not found:
+                    raise NothingToResume("There is no unfinished run of this mode, with these models, to continue")
+                progress.run_id, progress.results = found
+        except Exception:
+            self.progress = None
+            raise
+        self._task = asyncio.create_task(self._run_all(progress))
+        return progress
+
+    def stop_run(self) -> Optional[EvaluationProgress]:
+        """Stop after the question that is running now."""
+        if self.progress and self.progress.running:
+            self.progress.stopped = True
+        return self.progress
+
+    async def _run_all(self, progress: EvaluationProgress) -> None:
+        number = 0
+        try:
+            for number in range(progress.total):
+                if progress.stopped:
+                    break
+                if number in progress.results:  # asked before this run was interrupted
+                    continue
+                progress.results[number] = await self.run(number, progress.mode, progress.run_id)
+        except Exception as e:  # the first failure would repeat for every question
+            logger.error(f"The evaluation run stopped at question {number}: {type(e).__name__}")
+            progress.error, progress.failed_question = str(e) or type(e).__name__, number
+        finally:
+            progress.running = False
+
+    async def _unfinished(self, mode: EvaluationMode, total: int) -> Optional[Tuple[str, Dict[int, EvaluationResult]]]:
+        """The ID and finished results of the last run of this mode, if questions are left and the models are the same.
+
+        A question that never reached the model, or was never judged, counts as left.
+        """
+        last = next((r for r in reversed(await self._read(HISTORY)) if r["mode"] == mode.value), None)
+        if not last or last["made_by"] != _made_by(mode) or last["total"] != total:
+            return None
+        done = {int(number): EvaluationResult.model_validate(result) for number, result in last["results"].items()
+                if mode == EvaluationMode.SEARCH
+                or result["calls"] and (mode == EvaluationMode.ANSWER or result["judge"])}
+        return (last["id"], done) if len(done) < total else None
+
+    async def run_detail(self, run_id: str) -> EvaluationRunDetail:
+        run = next((r for r in await self._read(HISTORY) if r["id"] == run_id), None)
+        if run is None:
+            raise NoEvaluationSet("That run is not in the history")
+        return EvaluationRunDetail(run=self._summary(run), results=run["results"])
 
     async def overview(self) -> EvaluationOverview:
         truth = await self._truth()
@@ -62,8 +136,13 @@ class EvaluationService:
                     and record["made_by"] == _made_by(record["mode"])):
                 results.setdefault(record["mode"], {})[number] = record["result"]
         history = [self._summary(run) for run in reversed(await self._read(HISTORY))]
+        resumable = {}
+        for mode in EvaluationMode:
+            if found := await self._unfinished(mode, len(truth["questions"])):
+                resumable[mode] = len(truth["questions"]) - len(found[1])
         return EvaluationOverview(
             history=history,
+            resumable=resumable,
             results=results,
             videos=await self._library(truth),
             questions=[EvaluationQuestion(id=number, kind=q["kind"], question=q["question"], expected=q["answer"])
@@ -180,7 +259,7 @@ class EvaluationService:
             return sum(values) / len(values) if values else None
 
         return EvaluationRun(
-            started=run["started"], mode=run["mode"], answer_model=made_by.get("answer_model", ""),
+            id=run["id"], started=run["started"], mode=run["mode"], answer_model=made_by.get("answer_model", ""),
             judge_model=made_by.get("judge_model", ""),
             reasoning=", ".join(f"{key.split('_')[0]} {value}" for key, value in made_by.items()
                                 if key.endswith("_reasoning") and value),
@@ -251,6 +330,13 @@ class EvaluationService:
                              if n["video"] == name}
                     video.chunks, video.answer_lines = max(len(spoken) - 1, 1), len(needs)
                     video.split_lines, video.missing_lines = transcript_checks(spoken, list(needs.values()))
+                    described = [f["description"] for f in await self._read(f"frames/{metadata.id}.json")
+                                 if f.get("description")]
+                    wanted = [q["screen"] for q in truth["questions"] if q.get("screen") and q["shown_in"] == name]
+                    seen = " ".join(" ".join(described).lower().split())
+                    video.frames, video.shown_needed = len(described), len(wanted)
+                    video.shown_found = sum(bool(re.search(rf"(?<![\w.]){re.escape(w.lower())}(?![\w])", seen))
+                                            for w in wanted)
                     break
             if uploads and not video.ready:
                 video.video_id, video.policy = uploads[0].id, uploads[0].policy.value

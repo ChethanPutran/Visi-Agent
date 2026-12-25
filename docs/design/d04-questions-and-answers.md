@@ -135,8 +135,17 @@ Each processing run records its model calls (time, kind of data, model, tokens, 
 video's status. `GET /api/v1/videos/{id}/details` returns that with the saved transcript, frame descriptions and summary;
 the page shows it when a status card is clicked, and it never calls a model.
 
+“Run all” is done by the backend (`POST /api/v1/evaluation/runs`, then `GET` and `DELETE .../runs/current`), one at a
+time, so it carries on when the page is reloaded or closed. A restart of the backend ends it; what it had done is in the
+history, and “Continue” finishes the last run of a mode if the models are unchanged, keeping it as one run. The run history is at the top of the tab; selecting a row shows that run’s scores, answers and excerpts (`GET /api/v1/evaluation/history/{run_id}`).
+
 The daily limit of model calls is set in the Settings tab (`GET/PUT /api/v1/settings/limits`), kept with the model
 choices and applied at once. Until it is set there, `GEMINI_DAILY_LIMIT` gives it.
 
 The Evaluation tab shows each run's cost (input and output tokens at AIRouter's listed prices) and an estimate for
 “Run all”. Google's and added providers' prices are not known, so their cost is shown as unknown.
+
+The tab groups its measures: processing (word error rate, answer lines missing, facts shown on screen that the frame
+descriptions hold), end to end (passed, correctness, completeness), retrieval (needed lines sent, context
+relevance, ranking at K), generation and grounding (faithfulness, answer relevance, context used, hallucination,
+contradiction), and latency and cost.
