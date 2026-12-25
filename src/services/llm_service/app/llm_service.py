@@ -221,7 +221,7 @@ class LLMService:
 
         note = self._why_local(video_id)
         if note:
-            return await self._answer_locally(video_id, question, note)
+            return self._from_video(await self._answer_locally(video_id, question, note), video_id)
 
         if video_id not in self.sessions:
             load_result = await self.load_video(video_id)
@@ -240,8 +240,14 @@ class LLMService:
 
         # The limit can run out part way through, since one question may take several calls
         if response.get("error") and (note := self._why_local(video_id)):
-            return await self._answer_locally(video_id, question, note)
-        return response
+            response = await self._answer_locally(video_id, question, note)
+        return self._from_video(response, video_id)
+
+    @staticmethod
+    def _from_video(response: Dict[str, Any], video_id: str) -> Dict[str, Any]:
+        """Say which video the excerpts behind an answer came from, so that they can be shown."""
+        sources = [{"video_id": video_id, **excerpt} for excerpt in response.get("sources", [])]
+        return {**response, "sources": sources}
 
     async def chat_across(self, question: str, video_ids: List[str],
                           planted: Optional[str] = None, route: bool = True) -> Dict[str, Any]:

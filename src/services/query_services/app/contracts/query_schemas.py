@@ -198,13 +198,20 @@ class AnalysisRequest(BaseVideoQuery):
     )
 
 
+class VideoExcerpt(BaseModel):
+    """A part of a video an answer was based on, in seconds"""
+    video_id: str
+    start: float
+    end: float
+
+
 class VideoQueryResponse(BaseModel):
     """Schema for a query template"""
     video_id: str = Field(..., description="Video ID")
     question: str = Field(..., description="Question asked")
     answer: str = Field(..., description="Answer for the question")
-    sources: Optional[List[Dict[str, str]]
-                      ] = Field(..., description="Sources refered")
+    sources: List[VideoExcerpt] = Field(
+        default_factory=list, description="The parts of the video the answer was given")
     timestamps: List[float] = Field(
         default_factory=list, description="Relevant timestamps in seconds"
     )
@@ -237,13 +244,6 @@ class MultiVideoQueryRequest(BaseModel):
 class UsedVideo(BaseModel):
     video_id: str
     name: str
-
-
-class VideoExcerpt(BaseModel):
-    """A part of a video an answer was based on, in seconds"""
-    video_id: str
-    start: float
-    end: float
 
 
 class MultiVideoQueryResponse(BaseModel):

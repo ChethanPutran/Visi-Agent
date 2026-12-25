@@ -17,7 +17,7 @@ from src.services.video_processing.app.contracts.schemas import (
     ProcessingStage, ProcessingStageInfo, SceneDescription, VideoDetails, VideoProcessingStatus)
 from src.shared.logging.logger import get_logger
 from src.services.video_processing.app.processors.video_pipeline import VideoPipeline
-from src.services.video_processing.app.processors.chunker import CHUNKER_VERSION, build_chunks, looks_like_copy
+from src.services.video_processing.app.processors.chunker import CHUNKER_VERSION, build_chunks, frame_at, looks_like_copy
 from src.shared.contracts.chunks import Chunk
 
 logger = get_logger(__name__)
@@ -377,6 +377,17 @@ class VideoService:
         """Get video metadata"""
         metadata = await self.repository.get_video_metadata(video_id)
         return metadata
+
+    async def get_frame(self, video_id: str, seconds: float) -> Optional[bytes]:
+        """The picture at this time, or None if there is no such video, file or picture."""
+        metadata = await self.repository.get_video_metadata(video_id)
+        if not metadata or not os.path.isfile(metadata.storage_path):
+            return None
+        try:
+            return await asyncio.to_thread(frame_at, metadata.storage_path, seconds)
+        except RuntimeError as e:
+            logger.warning(f"No frame of {video_id} at {seconds}s: {e}")
+            return None
 
     async def get_video_transcript(self, video_id: str, format: str = "json") -> Optional[Any]:
         """Get video transcript"""

@@ -128,10 +128,11 @@ class VideoAnalyticsAgent:
             # chat_history ends with the current question. Send the matching excerpts with it,
             # because the model cannot be relied on to call the search tool by itself.
             earlier = [m for m in chat_history[:-1] if m["role"] != "system"]
-            excerpts = self.search_tool_instance.search(question)
+            found = self.search_tool_instance.excerpts(question)
+            excerpts = self.search_tool_instance.format(found)
             current = {"role": "user", "content": f"Excerpts from the video:\n{excerpts}\n\nQuestion: {question}"}
             res = await self.agent_executor.ainvoke({"messages": earlier + [current]}) # type: ignore
-            return {"answer": res["messages"][-1].text}
+            return {"answer": res["messages"][-1].text, "sources": found}
         except Exception as e:
             logger.error(f"Chat execution failed: {e}")
             return {"error": str(e)}

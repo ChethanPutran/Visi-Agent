@@ -91,6 +91,15 @@ def _run(*command: str) -> bytes:
     return done.stdout
 
 
+def frame_at(video_path: str, seconds: float) -> bytes:
+    """The picture at this time as a JPEG, 480 pixels wide. Raises RuntimeError if there is none."""
+    picture = _run("ffmpeg", "-v", "error", "-ss", f"{seconds:.3f}", "-i", video_path, "-frames:v", "1",
+                   "-vf", "scale=480:-2", "-f", "image2pipe", "-c:v", "mjpeg", "-")
+    if not picture:
+        raise RuntimeError("There is no picture at that time")
+    return picture
+
+
 def _cut_points(scores: np.ndarray, candidates: List[int], shortest: int, longest: int) -> List[int]:
     """Positions to cut a track of len(scores) steps, ends included.
 

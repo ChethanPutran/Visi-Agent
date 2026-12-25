@@ -79,14 +79,9 @@ async def ask_video_question(
             question=request.question or str(query_type),
             answer=result["answer"],
             
-            # FIX: Extract the float from the dict (e.g., getting the 'start' time)
-            # If your model expects a list of floats:
-            timestamps=[t['start'] if isinstance(t, dict) else t for t in result.get("timestamps", [0.0])],
-            
+            timestamps=[source["start"] for source in result.get("sources", [])],
             confidence=result.get("confidence", 0.0),
-            
-            # FIX: Wrap the string into a dictionary to satisfy the 'dict_type' requirement
-            sources=[{"segment_id": s} if isinstance(s, str) else s for s in result.get("sources", [{}])]
+            sources=result.get("sources", [])
         )
 
     except Exception as e:
@@ -117,7 +112,7 @@ async def query_temporal_range(
             answer=result["answer"],
             timestamps=result.get("timestamps", [0.0]),
             confidence=result.get("confidence", 1.0),
-            sources=result.get("sources", [{}])
+            sources=result.get("sources", [])
         )
 
     except Exception as e:
