@@ -37,7 +37,7 @@ Requirements are never removed; work that does not fit this project stays under 
 
 ## Release 3
 14. [ ] Online item search, R13 ([D05](docs/design/d05-visual-and-sound.md)).
-15. [ ] Private face matching, R18 ([D06](docs/design/d06-people-and-entities.md)); needs working access control (ISS-0007).
+15. [ ] Private face matching, R18 ([D06](docs/design/d06-people-and-entities.md)); needs access control, which does not exist yet ([D08](docs/design/d08-security-and-quality.md)).
 16. [ ] Entity memory, R19.
 
 ## Added outside the roadmap

@@ -11,10 +11,10 @@ how to reproduce it and which commit you used. Do not include real videos, trans
 
 Run it only on your own machine. Do not expose ports 8000 or 5000 to a network.
 
-- **There is no login.** `REQUIRE_AUTH` and `RATE_LIMIT_ENABLED` currently have no effect (ISS-0007).
+- **There is no login and no rate limit.**
 - **Transcripts, summaries and chat are readable** through the API by anyone who can reach it and knows or lists a video
   ID, because there is no login. The stored files themselves are no longer served (ISS-0008).
-- **The default host is every network interface** unless `APP_HOST=127.0.0.1` is set (ISS-0009).
+- **The API listens on this machine only** (`127.0.0.1`). Setting `APP_HOST` to another address exposes it without a login.
 - **Uploads are barely checked** and have no size limit (ISS-0012).
 - **Transcript text is sent to Google Gemini** for every summary and question. The per-video privacy setting is designed
   but not built ([D02](docs/design/d02-architecture.md)).
