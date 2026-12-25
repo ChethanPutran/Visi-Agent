@@ -163,6 +163,7 @@ function watchStatus(id) {
         }
         clearInterval(poller);
         WATCHED.delete(id);
+        listVideos(); // the library shows each video's state
     }, 1000);
 }
 
