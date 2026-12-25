@@ -26,6 +26,8 @@ from src.shared.storage.repository.chat_repository import ChatRepository
 from src.services.face_matching.app.service import FaceService
 from src.services.face_matching.app.store import FaceStore
 from src.services.entity_memory.app.service import EntityMemory
+from src.services.live.app.service import LiveService
+from src.services.video_processing.app.processors.audio.transcriber import Transcriber
 from src.services.api_gateway.app.routes import (
     video_routes,
     query_routes,
@@ -34,6 +36,7 @@ from src.services.api_gateway.app.routes import (
     settings_routes,
     people_routes,
     memory_routes,
+    live_routes,
 )
 
 logger = get_logger(__name__)
@@ -79,6 +82,9 @@ async def lifespan(app: FastAPI):
     app.state.query_service = query_service
     app.state.evaluation_service = EvaluationService(llm_service, video_repo, storage_service.provider)
     app.state.memory_service = EntityMemory(video_repo)
+    app.state.live_service = LiveService(
+        Path(settings.TEMP_DIR) / "live", lambda path: Transcriber().transcribe_audio(path)["segments"],
+        vector_provider.provider.embedding_model, llm_service, video_service)
     app.state.face_service = FaceService(FaceStore(Path(settings.STORAGE_PATH) / "people"))
     app.state.video_service = video_service
 
@@ -154,6 +160,8 @@ def create_app() -> FastAPI:
                        prefix="/api/v1/people", tags=["people"])
     app.include_router(memory_routes.router,
                        prefix="/api/v1/memory", tags=["memory"])
+    app.include_router(live_routes.router,
+                       prefix="/api/v1/live", tags=["live"])
 
     return app
 

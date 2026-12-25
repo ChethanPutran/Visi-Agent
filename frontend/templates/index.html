@@ -36,6 +36,7 @@
             <button id="evaluationTab" class="tab" onclick="showTab('evaluation')">Evaluation</button>
             <button id="settingsTab" class="tab" onclick="showTab('settings')">Settings</button>
             <button id="peopleTab" class="tab" onclick="showTab('people')">People</button>
+            <button id="liveTab" class="tab" onclick="showTab('live')">Live</button>
         </nav>
 
         <section id="evaluationView" class="card hidden">
@@ -128,6 +129,31 @@
                 <button class="btn-primary" onclick="searchFaces()">Find enrolled people</button>
             </div>
             <div id="faceResults" class="face-results"></div>
+        </section>
+
+        <section id="liveView" class="card hidden">
+            <p class="eval-expected">Ask about what your camera and microphone are picking up, while it happens. The words
+                are written on this computer. Each question takes its answer from what has been heard so far.</p>
+            <div class="eval-controls">
+                <label>Privacy
+                    <select id="livePolicy" onchange="changeLivePolicy()">
+                        <option value="private">Private: nothing is sent</option>
+                        <option value="text">Text only: heard lines go to the AI model</option>
+                        <option value="full">Full: also the latest picture</option>
+                    </select>
+                </label>
+                <button id="liveStart" class="btn-primary" onclick="startLive()">Start camera</button>
+                <button id="liveStop" class="btn-secondary" onclick="stopLive()" disabled>Stop</button>
+                <label><input id="liveKeep" type="checkbox"> Keep the recording in the library</label>
+            </div>
+            <p id="liveMessage" class="eval-message" role="status"></p>
+            <video id="livePreview" class="live-preview hidden" autoplay muted playsinline></video>
+            <div id="liveSaid" class="live-said"></div>
+            <div class="eval-controls">
+                <input id="liveQuestion" placeholder="What is happening now?" size="50" maxlength="2000">
+                <button class="btn-secondary" onclick="askLive()">Ask</button>
+            </div>
+            <div id="liveAnswers"></div>
         </section>
 
         <div id="chatView" class="main-grid">
@@ -257,5 +283,6 @@
     <script src="/static/js/evaluation.js"></script>
     <script src="/static/js/settings.js"></script>
     <script src="/static/js/people.js"></script>
+    <script src="/static/js/live.js"></script>
 </body>
 </html>
