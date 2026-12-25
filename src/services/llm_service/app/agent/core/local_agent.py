@@ -27,9 +27,9 @@ class LocalAgent:
         start = text[:SUMMARY_CHARACTERS] + ("..." if len(text) > SUMMARY_CHARACTERS else "")
         return f"**{self.note}** The transcript begins:\n\n{start or 'No speech.'}"
 
-    async def chat(self, question: str, chat_history: List[dict]) -> dict:
+    async def chat(self, question: str, chat_history: List[dict], record: str = "") -> dict:
         found = self.search_tool_instance.excerpts(question) if self.search_tool_instance else []
-        return {"answer": self._answer(question), "sources": found}
+        return {"answer": f"{self.note}\n\n{record}" if record else self._answer(question), "sources": found}
 
     async def query_video(self, question: str) -> dict:
         return {"answer": self._answer(question)}

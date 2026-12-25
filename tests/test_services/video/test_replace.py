@@ -70,7 +70,12 @@ def test_only_the_changed_part_is_transcribed(tmp_path: Path) -> None:
 
         result = await pipeline.process(replaced.storage_path, video_id, enable_vision_analysis=False,
                                         **await service._previous_version(video_id))
+        await repo.save_transcript(video_id, result["transcript"])
+        assert await repo.get_changes(video_id) is None  # nothing to compare until processing has finished
         await repo.finish_version(video_id)
+        found = await repo.get_changes(video_id)
+        assert found["since_version"] == 1
+        assert [(c["type"], c["after"]) for c in found["changes"] if c["track"] == "speech"] == [("added", "new words")]
         with pytest.raises(SameVideo):
             await service.replace_video(video_id, upload("again.mp4", new_clip.read_bytes()))
         files = sorted(p.name for p in (tmp_path / "store" / "versions" / video_id).iterdir())
