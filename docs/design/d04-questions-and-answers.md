@@ -2,7 +2,7 @@
 
 Purpose: decide how multi-video, event and voice questions work, and how answers show evidence and limits (R8, R16, R17).
 
-Status: multi-video questions, the Evaluation tab, per-task models and message routing, timestamped evidence, source labels for event questions and push-to-talk built; hands-free voice is future work
+Status: multi-video questions, the Evaluation tab, per-task models and message routing, timestamped evidence, source labels for event questions, push-to-talk and hands-free questions built
 
 ## Multi-video questions (R8)
 
@@ -71,7 +71,10 @@ Spoken questions become text and then follow the same path as typed ones. Start 
 
 - Each question carries the playback time, so “who is that?” refers to the right frame.
 - Show the transcribed text so the user can correct it.
-- Hands-free conversation is future work. It needs speech detection, streaming transcription, echo cancellation or headphones, and interruptible replies.
+- **Hands-free (step 17):** a box on the chat page. The browser notices speech by its level, ends an utterance after 1.5
+  seconds of quiet, and the local Whisper model writes it. It is asked only if it starts with “computer”; anything else is
+  dropped. Use headphones, or a playing video is heard too. Streaming transcription, spoken replies and interrupting
+  them are future work.
 - Evaluate Google’s Gemini Live API for the hands-free stage.
 
 Built: **Watch** plays the selected video above the chat, and the microphone button is held while speaking, by pointer or
