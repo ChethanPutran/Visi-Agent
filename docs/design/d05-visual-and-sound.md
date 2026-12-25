@@ -47,8 +47,8 @@ Save the entries per video, mark them `visual` or `sound`, and retrieve some of 
 Depends on visual indexing.
 
 Built as a **Recreate** button under each part an answer was given, not as an agent tool: asking to see the table finds
-the part through the frame descriptions, and the button rebuilds it. Six frames of the part are taken at up to 1920
-pixels wide and the one with the most detail is sent, with the speech within ten seconds, in one call to the
+the part through the frame descriptions, and the button rebuilds it. If processing found text on screen in the part, the
+scene with the most is used. Six frames are taken at up to 1920 pixels wide and the one with the most detail is sent, with the speech within ten seconds, in one call to the
 frame-reading model. Only Full videos send it. The result is saved with the video and deleted with it or when it is
 replaced. The page draws Mermaid diagrams, shows the frame beside the result and offers the text to copy. LaTeX and CSV
 are shown as text, not typeset or downloaded, and a table that scrolls across several parts is not joined. Not yet tried

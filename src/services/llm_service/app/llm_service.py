@@ -469,7 +469,9 @@ class LLMService:
         if self.gate.remaining() == 0:
             raise CannotLook(f"Daily limit of {self.gate.daily_limit} model calls reached, so nothing was sent.")
 
-        frame = await asyncio.to_thread(recreate.sharpest_frame, metadata.storage_path, start, end)
+        shown = await self.video_repo.get_frames_data(video_id) or []
+        span = recreate.span_with_text(shown, start, end)
+        frame = await asyncio.to_thread(recreate.sharpest_frame, metadata.storage_path, *span)
         if frame is None:
             raise CannotLook("This part has no picture to look at.")
         transcript = await self.video_repo.get_transcript(video_id) or {}
