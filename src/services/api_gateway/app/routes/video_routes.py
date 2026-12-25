@@ -11,7 +11,7 @@ from src.services.video_processing.app.contracts.schemas import ProcessingStage,
 from src.services.video_processing.app.contracts.schemas import VideoDetails
 from src.shared.contracts.video_metadata import VideoMetadata, VideoPolicy
 from src.shared.logging.logger import get_logger
-from src.services.video_ingestion.app.handlers.video_service import SameVideo, VideoBusy, VideoService
+from src.services.video_ingestion.app.handlers.video_service import SameVideo, UploadTooLarge, VideoBusy, VideoService
 from src.services.video_processing.app.processors.media import NotAVideo
 from src.services.api_gateway.app.dependencies.services import get_video_service
 
@@ -75,6 +75,8 @@ async def upload_video(
         raise
     except NotAVideo as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except UploadTooLarge as e:
+        raise HTTPException(status_code=413, detail=str(e))
     except Exception as e:
         logger.error(f"Error uploading video: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -92,6 +94,8 @@ async def replace_video(
         raise HTTPException(status_code=400, detail="File must be a video")
     try:
         metadata = await video_service.replace_video(video_id, file)
+    except UploadTooLarge as e:
+        raise HTTPException(status_code=413, detail=str(e))
     except (VideoBusy, SameVideo) as e:
         raise HTTPException(status_code=409, detail=str(e))
     except (RuntimeError, ValueError) as e:

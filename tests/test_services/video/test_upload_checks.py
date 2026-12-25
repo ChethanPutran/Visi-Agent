@@ -10,6 +10,7 @@ from src.services.api_gateway.app.dependencies.services import get_video_service
 from src.services.api_gateway.app.routes.video_routes import router
 from src.services.video_ingestion.app.handlers.video_service import VideoService
 from src.services.video_processing.app.processors.video_pipeline import VideoPipeline
+from src.shared.config.settings import settings
 from src.shared.storage.providers.queue.local_queue import LocalQueue
 from tests.test_services.video.test_video_records import open_repo, video
 
@@ -89,3 +90,16 @@ def test_a_video_saved_before_files_were_measured_is_measured_at_start(tmp_path:
 
     saved = service.repository.catalogue.get_metadata(old.id)
     assert (saved.duration, saved.width, saved.file_size) == (3.0, 320, path.stat().st_size)
+
+
+def test_a_file_over_the_limit_is_refused_and_not_kept(tmp_path: Path, monkeypatch) -> None:
+    service = server(tmp_path)
+    api = client(service)
+    monkeypatch.setattr(settings, "MAX_UPLOAD_MB", 0)
+
+    with open(clip(tmp_path), "rb") as file:
+        refused = api.post("/upload", files={"file": ("clip.mkv", file, "video/x-matroska")})
+
+    assert refused.status_code == 413 and "MAX_UPLOAD_MB" in refused.json()["detail"]
+    assert service.repository.catalogue.list_metadata() == []
+    assert not list(tmp_path.rglob("videos/*"))

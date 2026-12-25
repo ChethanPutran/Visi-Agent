@@ -171,6 +171,7 @@ class Settings(BaseSettings):
     LOG_CONSOLE_FORMAT: str = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
     LOG_FILE: Optional[str] = "./logs/video-analytics.log"
     LOG_MAX_SIZE: int = 10485760 # 10 MB
+    MAX_UPLOAD_MB: int = 2048  # the largest video that can be uploaded
     LOG_BACKUP_COUNT: int = 5
     LOG_TO_FILE: bool = True
 
