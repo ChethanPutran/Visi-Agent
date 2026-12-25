@@ -400,9 +400,14 @@ function showStatusCounts() {
 
 async function listVideos() {
     try {
-        const res = await fetch(`${API_BASE}/videos/list`);
-        const data = await res.json();
-        ALL_VIDEOS = data.videos || [];
+        const videos = [];
+        for (let page = 1, more = true; more; page++) {
+            const res = await fetch(`${API_BASE}/videos/list?limit=100&page=${page}`);
+            const data = await res.json();
+            videos.push(...(data.videos || []));
+            more = Boolean(data.has_more);
+        }
+        ALL_VIDEOS = videos;
         renderLibrary();
     } catch (e) { console.error("Failed to list videos", e); }
 }

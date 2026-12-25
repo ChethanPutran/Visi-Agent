@@ -522,34 +522,18 @@ class VideoService:
             await self._reindex(video_id)
 
     async def list_videos(self, page: int = 1, limit: int = 20,
-                          status: Optional[str] = None) -> Tuple[List[VideoMetadata], int]:
-        """List videos with pagination"""
-        videos = await self.repository.list_videos(page, limit, status)
-
-        return videos, len(videos)
-        # # In production, use database
-        # # For now, return from cache
-
-        # self.storage.list_all_videos()
-
-        # # Get from processing queue
-        # for item in self.processing_table.values():
-        #     all_videos.append(item)
-
-        # # Get from results
-        # for item in self.processing_results.values():
-        #     all_videos.append(item)
-
-        # # Filter by status
-        # if status:
-        #     all_videos = [v for v in all_videos if v.get("status") == status]
-
-        # # Paginate
-        # start_idx = (page - 1) * limit
-        # end_idx = start_idx + limit
-        # paginated = all_videos[start_idx:end_idx]
-
-        # return paginated, len(all_videos)
+                          status: Optional[VideoStatus] = None) -> Tuple[List[VideoMetadata], int]:
+        """One page of the library, newest first, and how many videos match."""
+        videos = await self.repository.list_videos(page, limit, status)  # every video; paged here
+        if status:
+            matching = []
+            for video in videos:
+                current = await self.get_video_status(video.id)
+                if (current.status if current else VideoStatus.UPLOADED) == status:
+                    matching.append(video)
+            videos = matching
+        first = (page - 1) * limit
+        return videos[first:first + limit], len(videos)
 
     async def delete_video(self, video_id: str) -> bool:
         """Delete a video and all its data. Returns False if it does not exist."""

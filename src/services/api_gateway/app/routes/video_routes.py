@@ -220,9 +220,9 @@ async def get_video_metadata(
 
 @router.get("/list", response_model=VideoListResponse)
 async def list_videos(
-    page: int = 1,
-    limit: int = 20,
-    status: Optional[str] = None,
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=100),
+    status: Optional[VideoStatus] = None,
     video_service: VideoService = Depends(get_video_service)
 ):
     """
