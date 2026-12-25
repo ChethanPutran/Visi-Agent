@@ -62,7 +62,7 @@ class Settings(BaseSettings):
     APP_NAME: str = "Video Analytics API"
     APP_ENV: Environment = Environment.DEVELOPMENT
     APP_VERSION: str = "1.0.0"
-    APP_HOST: str = "0.0.0.0"
+    APP_HOST: str = "127.0.0.1"  # there is no login, so only this machine by default
     APP_PORT: int = 8000
     API_WORKERS: int = 4
     VIDEO_SERVICE_WORKERS: int = 3
@@ -70,12 +70,7 @@ class Settings(BaseSettings):
     SECRET_KEY: SecretStr = Field(default=SecretStr("dev-secret-key-change-me"), validation_alias="SECRET_KEY")
     
     # --- Security ---
-    REQUIRE_AUTH: bool = False
-    API_KEY_HEADER: str = "X-API-Key"
     ALLOWED_HOSTS: List[str] = ["*"]
-    RATE_LIMIT_ENABLED: bool = False
-    RATE_LIMIT_REQUESTS: int = 100
-    RATE_LIMIT_PERIOD: int = 60 # seconds
     
     # --- Infrastructure Providers ---
     STORAGE_PROVIDER: StorageProviders = StorageProviders.LOCAL # local,  s3, minio, azure, gcs, redis
