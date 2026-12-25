@@ -17,10 +17,17 @@ from src.services.video_processing.app.contracts.schemas import ProcessingStage
 from src.shared.config.settings import settings
 from src.shared.contracts.chunks import Chunk, Track
 from src.shared.logging.logger import get_logger
+from src.services.video_processing.app.processors.media import measure
 
 logger = get_logger(__name__)
 
 NOTHING_SAID = "This video has no speech, so there is nothing to summarise yet."
+
+
+def video_format(filename: str) -> VideoFormat:
+    """The format named by the file's extension, or MP4 for one that is not listed."""
+    extension = pathlib.Path(filename).suffix.lstrip(".").lower()
+    return VideoFormat(extension) if extension in {f.value for f in VideoFormat} else VideoFormat.MP4
 
 
 class VideoPipeline:
@@ -51,7 +58,7 @@ class VideoPipeline:
         if previous:
             old = [Chunk.model_validate(c) for c in previous["chunks"]]
             kept = {track: versions.unchanged(old, chunks or [], track) for track in (Track.SPEECH, Track.PICTURE)}
-            # Measured; get_video_duration does not read the file yet (ISS-0051)
+            # Where the chunks end: the last stretch heard or seen again cannot reach past it
             duration = max((c.end for c in chunks or []), default=0.0)
 
         try:
@@ -250,26 +257,6 @@ class VideoPipeline:
         except Exception as e:
             logger.error(f"Thumbnail extraction failed: {e}")
 
-    def get_video_duration(self, video_path: str) -> float:
-        """Get video duration in seconds"""
-        # Placeholder implementation
-        return 120.0
-
-    def get_video_width(self, video_path: str) -> int:
-        """Get video width in pixels"""
-        # Placeholder implementation
-        return 1920
-
-    def get_video_height(self, video_path: str) -> int:
-        """Get video height in pixels"""
-        # Placeholder implementation
-        return 1080
-
-    def get_video_fps(self, video_path: str) -> float:
-        """Get video frames per second"""
-        # Placeholder implementation
-        return 30.0
-
     def get_video_creation_time(self, video_path: str) -> datetime:
         """Get video creation time"""
         # Placeholder implementation
@@ -295,14 +282,10 @@ class VideoPipeline:
         # Placeholder implementation
         return 300.0
 
-    def get_video_format(self, video_path: str) -> VideoFormat:
-        """Get video format (e.g., mp4, avi)"""
-        # Placeholder implementation
-        return VideoFormat.MP4
-
     async def get_metadata(self, video_path: str, video_id: str, file: Any) -> VideoMetadata:
         """Extract and return video metadata"""
 
+        media = await asyncio.to_thread(measure, video_path)  # before anything else: it rejects what is not a video
         fname = pathlib.Path(video_path).name
         thm_path = os.path.join("thumbnails", f"{video_id}.jpg")
 
@@ -314,14 +297,14 @@ class VideoPipeline:
             id=video_id,
             filename=file.filename or fname,
             original_filename=file.filename or fname,
-            file_size=0,
+            file_size=media.file_size,
             content_type=file.content_type or "application/octet-stream",
             upload_time=datetime.now(),
-            duration=self.get_video_duration(video_path),
-            width=self.get_video_width(video_path),
-            height=self.get_video_height(video_path),
-            fps=self.get_video_fps(video_path),
-            format=self.get_video_format(video_path),
+            duration=media.duration,
+            width=media.width,
+            height=media.height,
+            fps=media.fps,
+            format=video_format(file.filename or fname),
             thumbnail_path=thm_path,
             process_start_time=None,
             process_end_time=None,
