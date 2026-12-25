@@ -23,4 +23,4 @@ Planned work that is not a defect is in [`TODO.md`](../../TODO.md).
 - Requirement IDs are never reused or removed. Work that does not fit this project is marked Future work.
 - When a feature is built, update its document, the status in [D01](d01-requirements.md) and the [audit](01-audit.md).
 - A new document starts with a `Purpose:` line and a `Status:` line, and gets a row in the table above.
-- Older notes in `doc/` describe earlier ideas (MCP server, Pinecone, streaming platform). They are not the design.
+- Older notes that were in `doc/` (MCP server, Pinecone, streaming platform) were removed; git history keeps them.

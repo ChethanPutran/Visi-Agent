@@ -29,7 +29,9 @@ out.
 **Evaluation tab.** The page runs the sample questions of the invented café videos against the library. It shows the
 words each transcript got wrong, whether search found the lines holding each answer and, only when asked, the model’s
 answer graded by expected words and optionally by a judge model, with latency and cost. Results and every “Run all” are
-kept. One judged run has been made, with most sample videos Private, so there is no baseline score yet.
+kept. “Run all” is done by the backend, an interrupted run can be continued, a past run can be opened, and measures
+are grouped into end to end, processing, retrieval, generation and cost. The latest judged run: 20 of 34 passed, judge correctness 0.61, before
+the search was widened.
 
 **Working:** upload, recognising a video already uploaded, processing and reprocessing, transcript, summary, a choice of model for each task, the model calls of each run, single-video questions, saved processing events and chat, library selection, uploading and processing several videos at once, and questions across all videos (no follow-ups).
 
