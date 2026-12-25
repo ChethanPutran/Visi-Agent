@@ -9,7 +9,6 @@ from typing import Dict,Any, List
 from src.services.llm_service.app.llm_service import LLMService
 from src.shared.contracts.video_metadata import VideoMetadata, VideoFormat
 from src.services.video_processing.app.processors.text.summarizer import TextSummarizer
-from .vision.frame_analyzer import VideoProcessor
 from .audio.transcriber import Transcriber
 from src.shared.contracts.video_metadata import VideoMetadata
 from src.services.video_processing.app.contracts.schemas import ProcessingStage
@@ -23,7 +22,6 @@ NOTHING_SAID = "This video has no speech, so there is nothing to summarise yet."
 class VideoPipeline:
     def __init__(self, llm_service: LLMService) -> None:
         self.llm_service = llm_service
-        self.video_processor = VideoProcessor(llm_service)
         self.text_processor = TextSummarizer(llm_service)
         self.transcriber = Transcriber()
 
@@ -70,18 +68,15 @@ class VideoPipeline:
             embeddings = None
 
             if enable_vision_analysis:
-                # Start vision analysis in background
-                frames_task = asyncio.create_task(
-                    self.video_processor.process_video(video_id, video_path)
-                )
-
-                # Update progress after transcription is done
                 if callback:
-                    await callback(ProcessingStage.VISION_ANALYSIS, 0.6, "Finalizing visual analysis...")
-                    logger.debug(f"Updating status for {video_id}: {ProcessingStage.VISION_ANALYSIS} | Data: 0.6")
-
-                # Now wait for frames (it might already be done)
-                frames_data = await frames_task if frames_task else None
+                    await callback(ProcessingStage.VISION_ANALYSIS, 0.6, "Looking at the picture...")
+                try:
+                    frames_data = await self.llm_service.describe_frames(video_id, video_path)
+                except Exception as e:
+                    # The transcript still works without the picture, but say what happened
+                    logger.error(f"Could not describe the frames of {video_id}: {e}")
+                    if callback:
+                        await callback(ProcessingStage.VISION_ANALYSIS, 0.7, f"The picture could not be read: {e}")
 
                 # --- STAGE: SUMMARY ---
                 if callback:

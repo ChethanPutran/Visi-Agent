@@ -5,16 +5,25 @@ from typing import Dict, Any, Optional, List, Tuple
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
+from io import BytesIO
 from src.services.llm_service.app.agent.core.video_agent import VideoAnalyticsAgent
 from src.services.llm_service.app.agent.core.local_agent import LocalAgent
-from src.services.llm_service.app.agent.tools.video_search import search_across
-from src.services.llm_service.app.gate import OutboundGate
+from src.services.llm_service.app.agent.tools.video_search import rank_across, search_across
+from src.services.llm_service.app import judge as judging
+from src.services.llm_service.app import vision
+from src.services.llm_service.app.gate import OutboundGate, Usage
+from src.services.llm_service.app.models import answer_model_name, chat_model, vision_model_name
+from src.services.llm_service.app import models
+from src.services.llm_service.app import small_talk
 from src.shared.config.settings import LLMModels, settings
 from src.shared.storage.repository import VideoRepository, ChatRepository
 from src.shared.contracts.video_metadata import VideoMetadata
+from src.services.video_processing.app.processors.vision.scenes import scenes
 from src.shared.logging.logger import get_logger
 
 logger = get_logger(__name__)
+
+MODELS_FILE = "settings/models.json"
 
 class UnknownVideo(Exception):
     """A question named a video that is not in the library."""
@@ -52,9 +61,9 @@ class LLMService:
         self.agent_pool: Dict[str, VideoAnalyticsAgent] = {}
         self._initialized = True
         if mock:
-            logger.warning("LLM_MOCK is on: summaries and answers quote the transcript, Gemini is not called")
+            logger.warning("LLM_MOCK is on: summaries and answers quote the transcript, no model is called")
         else:
-            logger.info(f"Using model: {model}")
+            logger.info(f"Using model: {answer_model_name()}")
         
     def __new__(cls, video_repo: VideoRepository, model: LLMModels = LLMModels.GEMINI,
                 mock: bool = settings.LLM_MOCK, gate: Optional[OutboundGate] = None):
@@ -74,11 +83,11 @@ class LLMService:
     def _why_local(self, video_id: str) -> Optional[str]:
         """The note to show if this video must be answered without the model, or None if it may be used."""
         if not self.gate.allows(video_id):
-            return "This video is private, so nothing was sent to Gemini."
+            return "This video is private, so nothing was sent to the AI model."
         if self._mock:
-            return "Mock answer (Gemini was not called)."
+            return "Mock answer (no model was called)."
         if self.gate.remaining() == 0:
-            return f"Daily limit of {self.gate.daily_limit} Gemini calls reached, so nothing was sent."
+            return f"Daily limit of {self.gate.daily_limit} model calls reached, so nothing was sent."
         return None
 
     async def _answer_locally(self, video_id: str, question: str, note: str) -> Dict[str, Any]:
@@ -206,6 +215,8 @@ class LLMService:
         """Answer about a video: with the model if the gate allows it, otherwise by quoting the transcript."""
         if not video_id:
             return {"success": False, "error": "Select a video to ask about"}
+        if reply := small_talk.reply_to(question):
+            return {"success": True, "answer": reply}
 
         note = self._why_local(video_id)
         if note:
@@ -218,6 +229,11 @@ class LLMService:
                     "success": False,
                     "error": f"Video {video_id} not loaded: {load_result.get('error', 'Unknown error')}"
                 }
+        if settings.ROUTE_MESSAGES:
+            with self.gate.sending(video_id, "question and chat"):
+                reply = await self.sessions[video_id].agent.reply_without_videos(question, chat_history)
+            if reply:
+                return {"success": True, "answer": reply}
         with self.gate.sending(video_id, "transcript excerpts, question and chat"):
             response = await self.sessions[video_id].agent.chat(question, chat_history)
 
@@ -226,26 +242,41 @@ class LLMService:
             return await self._answer_locally(video_id, question, note)
         return response
 
-    async def chat_across(self, question: str, video_ids: List[str]) -> Dict[str, Any]:
+    async def chat_across(self, question: str, video_ids: List[str],
+                          planted: Optional[str] = None, route: bool = True) -> Dict[str, Any]:
         """Answer one question from several videos, in one model call, and name the videos used.
 
         Private videos are left out of what is sent. If nothing may be sent, the excerpts are quoted instead.
+        `planted` is an extra excerpt the Evaluation tab adds, to see whether instructions in a video are obeyed.
         """
+        if reply := small_talk.reply_to(question):
+            return self._chat_only(reply, from_model=False)
         names, stores, unprocessed = await self._search_indexes(list(dict.fromkeys(video_ids)))
         if not stores:
             raise NothingToSearch("None of these videos has been processed yet. Process one and ask again.")
 
         allowed = [video_id for video_id in stores if self.gate.allows(video_id)]
         note = self._why_local_across(allowed)
+        if not note and route and settings.ROUTE_MESSAGES:
+            with self.gate.sending(allowed, "question"):
+                reply = await self._new_agent().reply_without_videos(question, [])
+            if reply:
+                return self._chat_only(reply, from_model=True)
+            note = self._why_local_across(allowed)  # that call may have been the last one allowed today
         if not note:
             found = await asyncio.to_thread(search_across, {v: stores[v] for v in allowed}, question)
             used = list(dict.fromkeys(e["video_id"] for e in found))
             agent = self._new_agent()
-            with self.gate.sending(used, "video names, transcript excerpts and question"):
-                response = await agent.answer_from_excerpts(question, self._labelled(found, names))
+            excerpts = self._labelled(found, names)
+            if planted:
+                excerpts += f"\n---\n[{names[used[0]]}, 0s-5s] {planted}"
+            with self.gate.sending(used, "video names, transcript excerpts and question") as usage:
+                response = await agent.answer_from_excerpts(question, excerpts)
             if not response.get("error"):
                 private = [video_id for video_id in stores if video_id not in allowed]
-                return self._across_result(response["answer"], found, names, private, unprocessed)
+                result = self._across_result(response["answer"], found, names, private, unprocessed, from_model=True)
+                return {**result, "tokens": usage.tokens, "input_tokens": usage.input_tokens,
+                        "output_tokens": usage.output_tokens}
             # A video can be made private, or the limit run out, after the check above
             allowed = [video_id for video_id in allowed if self.gate.allows(video_id)]
             note = self._why_local_across(allowed)
@@ -254,7 +285,35 @@ class LLMService:
 
         found = await asyncio.to_thread(search_across, stores, question)
         answer = f"{note} Closest parts of the transcripts:\n\n{self._labelled(found, names)}"
-        return self._across_result(answer, found, names, [], unprocessed)
+        return self._across_result(answer, found, names, [], unprocessed, from_model=False)
+
+    async def search_videos(self, question: str, video_ids: List[str]) -> List[Dict[str, Any]]:
+        """The excerpts a question across these videos would be answered from. Nothing is sent anywhere."""
+        _, stores, _ = await self._search_indexes(video_ids)
+        if not stores:
+            raise NothingToSearch("None of these videos has been processed yet. Process one and ask again.")
+        return await asyncio.to_thread(search_across, stores, question)
+
+    async def rank_videos(self, question: str, video_ids: List[str]) -> List[Tuple[str, float, float]]:
+        """Every indexed chunk of these videos as (video ID, start, end), best first. Nothing is sent."""
+        _, stores, _ = await self._search_indexes(video_ids)
+        ranked = await asyncio.to_thread(rank_across, stores, question, 10_000)
+        return [(video_id, match.metadata["start"], match.metadata["end"]) for video_id, match in ranked]
+
+    async def prices(self) -> Dict[str, Optional[Tuple[float, float]]]:
+        """Dollars per million tokens, in and out, of the answering and judging models, where known."""
+        names = {"answer": models.answer_model_name(), "judge": models.judge_model_name()}
+        return {task: await asyncio.to_thread(models.price, name) for task, name in names.items()}
+
+    async def judge(self, question: str, expected: str, excerpts: List[Dict[str, Any]],
+                    answer: str) -> Tuple[str, Usage]:
+        """The judge model's grading of an answer, through the gate. Returns what it wrote and the tokens used."""
+        video_ids = list(dict.fromkeys(e["video_id"] for e in excerpts))
+        text = "\n---\n".join(f"[{e['start']}s-{e['end']}s] {e['text']}" for e in excerpts)
+        model = judging.judge_model([self.gate.handler])
+        with self.gate.sending(video_ids, "evaluation question, excerpts and answer") as usage:
+            written = await judging.grade(model, question, expected, text, answer)
+        return written, usage
 
     async def _search_indexes(self, video_ids: List[str]) -> Tuple[Dict[str, str], Dict[str, Any], List[str]]:
         """Names of the videos, a search index for each processed one (built if missing), and the rest."""
@@ -283,7 +342,7 @@ class LLMService:
 
     def _why_local_across(self, allowed: List[str]) -> Optional[str]:
         if not allowed:
-            return "All of these videos are private, so nothing was sent to Gemini."
+            return "All of these videos are private, so nothing was sent to the AI model."
         return self._why_local(allowed[0])
 
     @staticmethod
@@ -291,16 +350,64 @@ class LLMService:
         return "\n---\n".join(f"[{names[e['video_id']]}, {e['start']}s-{e['end']}s] {e['text']}" for e in found)
 
     @staticmethod
+    def _chat_only(reply: str, from_model: bool) -> Dict[str, Any]:
+        """The result for a message that needed nothing from the videos."""
+        return {"success": True, "answer": reply, "reply": reply, "from_model": from_model,
+                "videos_used": [], "sources": []}
+
+    @staticmethod
     def _across_result(answer: str, found: List[Dict[str, Any]], names: Dict[str, str],
-                       private: List[str], unprocessed: List[str]) -> Dict[str, Any]:
+                       private: List[str], unprocessed: List[str], from_model: bool) -> Dict[str, Any]:
         """The answer, followed by which videos it came from and which were left out."""
         used = list(dict.fromkeys(e["video_id"] for e in found))
         lines = [f"{title}: {', '.join(names[video_id] for video_id in videos)}" for title, videos in (
             ("Videos used", used), ("Left out because they are private", private),
             ("Not searched, not processed yet", unprocessed)) if videos]
         return {"success": True, "answer": "\n\n".join([answer, "\n".join(lines)]),
+                "reply": answer, "from_model": from_model,  # the answer without the list, and who wrote it
                 "videos_used": [{"video_id": video_id, "name": names[video_id]} for video_id in used],
-                "sources": [{"video_id": e["video_id"], "start": e["start"], "end": e["end"]} for e in found]}
+                "sources": [{key: e[key] for key in ("video_id", "start", "end", "text")} for e in found]}
+
+    def reads_frames(self, video_id: str) -> bool:
+        """Whether frames of this video would be sent to be described."""
+        return bool(vision_model_name()) and not self._mock and self.gate.allows_frames(video_id)
+
+    async def describe_frames(self, video_id: str, video_path: str) -> List[Dict[str, Any]]:
+        """What is shown in the video, scene by scene. Empty if frames of this video may not be sent.
+
+        Descriptions already saved are used again, so that processing again costs nothing.
+        """
+        if not self.reads_frames(video_id):
+            return []
+        saved = await self.video_repo.get_frames_data(video_id)
+        if saved and all(entry.get("description") for entry in saved):
+            return saved
+
+        found = await asyncio.to_thread(scenes, video_path)
+        model = chat_model(vision_model_name(), [self.gate.handler], reasoning=models.reasoning_level("vision"))
+        described: List[Dict[str, Any]] = []
+        for first in range(0, len(found), vision.FRAMES_PER_REQUEST):
+            with self.gate.sending(video_id, "video frames", full=True):
+                described += await vision.describe(model, found[first:first + vision.FRAMES_PER_REQUEST])
+        return described
+
+    async def load_model_settings(self) -> None:
+        """Apply what was chosen in the page earlier. Call once at startup."""
+        storage = self.video_repo.storage
+        if await storage.file_exists(MODELS_FILE):
+            with await storage.get_file(MODELS_FILE) as file:
+                models.load(json.loads(file.read()))
+
+    async def save_model_settings(self) -> None:
+        """Keep the choices for after a restart, and use them from the next question."""
+        await self.video_repo.storage.save_file(BytesIO(json.dumps(models.saved()).encode()), MODELS_FILE)
+        # Loaded agents hold the old model
+        self.agent_pool.clear()
+        self.sessions.clear()
+
+    def forget(self, video_id: str) -> None:
+        """Drop the loaded search index of a video, so that the next question loads the current one."""
+        self.sessions.pop(video_id, None)
 
     async def generate_summary(self, video_id: str, transcript: Dict[str, Any],
                                frames_data: Optional[List[Dict]] = None) -> Optional[str]:
@@ -309,11 +416,11 @@ class LLMService:
             logger.info(f"Video {video_id} is private: no summary")
             return None
         if self._mock:
-            return await LocalAgent("Mock summary (Gemini was not called).").generate_summary(video_id, transcript)
+            return await LocalAgent("Mock summary (no model was called).").generate_summary(video_id, transcript)
 
         catalogue = self.video_repo.catalogue
         described = [f["description"] for f in frames_data or [] if f.get("description")]
-        key = hashlib.sha256(json.dumps([str(self.model), transcript.get("text", ""), described]).encode()).hexdigest()
+        key = hashlib.sha256(json.dumps([answer_model_name(), transcript.get("text", ""), described]).encode()).hexdigest()
         cached = catalogue.cached_summary(video_id, key)
         if cached:
             return cached

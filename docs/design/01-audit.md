@@ -26,10 +26,15 @@ Gemini, within a daily limit. A Private video gets matching transcript excerpts 
 indexes go to the model in one call, without chat history, and the answer lists the videos used. Private videos are left
 out.
 
-**Working:** upload, recognising a video already uploaded, processing, transcript, summary, single-video questions, saved processing events and chat, library selection, and questions across all videos (no follow-ups).
+**Evaluation tab.** The page runs the sample questions of the invented café videos against the library. It shows the
+words each transcript got wrong, whether search found the lines holding each answer, and, only when asked, Gemini’s
+answer graded by expected words. The grading is rough, so read the answers. It also reports the measures listed in
+D04; grading by a model is optional and not yet tried with Gemini.
+
+**Working:** upload, recognising a video already uploaded, processing, transcript, summary, single-video questions, saved processing events and chat, library selection, uploading and processing several videos at once, and questions across all videos (no follow-ups).
 
 **Not working or missing:**
 
-- Frame analysis: only the first five sampled frames are read, and none are described.
+- Picture: described only for Full videos, and only when `VISION_MODEL` is set. Not yet tried with a real model. Sound and music are not read.
 - Temporal, comparison, search and suggestion queries are empty stubs.
 - Detailed health check and the `/api/v1/query/` page return errors.

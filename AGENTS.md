@@ -67,7 +67,8 @@ data/catalogue.db                 one record per video (details, processing stat
   silently, so add new keys to the settings class.
 - Use the project logger, not `print()`. Comments explain why, not what.
 - In JavaScript, use `textContent` for user data. Sanitise Markdown with DOMPurify before using `innerHTML`.
-- Keep transcript excerpts attached to every question; without them the model invents answers (ISS-0003).
+- Keep transcript excerpts attached to every question about a video; without them the model invents answers (ISS-0003).
+  Only general chat may go without (`ROUTE_MESSAGES`, [D04](docs/design/d04-questions-and-answers.md)).
 
 ## 6. Tests
 

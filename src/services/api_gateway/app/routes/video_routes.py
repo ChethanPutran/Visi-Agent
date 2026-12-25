@@ -301,6 +301,7 @@ async def set_video_policy(
     """
     if not video_service.set_policy(video_id, update.policy):
         raise HTTPException(status_code=404, detail="Video not found")
+    await video_service.policy_changed(video_id)
     return {"video_id": video_id, "policy": update.policy}
 
 

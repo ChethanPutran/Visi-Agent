@@ -16,6 +16,7 @@ from src.shared.storage.repository.video_repository import VideoRepository
 from src.shared.storage.factories.blob_storage_service import BlobStorageService
 from src.shared.storage.factories.vector_storage_service import VectorStoreService
 from src.services.query_services.app.handlers.query_service import QueryService
+from src.services.query_services.app.handlers.evaluation_service import EvaluationService
 from src.services.video_ingestion.app.handlers.video_service import VideoService
 from src.services.llm_service.app.llm_service import LLMService
 from src.services.video_processing.app.processors.video_pipeline import VideoPipeline
@@ -25,6 +26,8 @@ from src.services.api_gateway.app.routes import (
     video_routes,
     query_routes,
     health_routes,
+    evaluation_routes,
+    settings_routes,
 )
 
 logger = get_logger(__name__)
@@ -47,6 +50,8 @@ async def lifespan(app: FastAPI):
                                  )
     await video_repo.prepare()
     llm_service = LLMService(video_repo, settings.LLM_MODEL)
+    await llm_service.load_model_settings()
+    app.state.llm_service = llm_service
     video_service = VideoService(video_repo, queue_service.provider, llm_service,
                                  VideoPipeline(llm_service))
     chat_repo = ChatRepository(storage_service.provider, cache_service.provider)
@@ -55,6 +60,7 @@ async def lifespan(app: FastAPI):
     app.state.queue_service = queue_service.provider
     app.state.cache_service = cache_service.provider
     app.state.query_service = query_service
+    app.state.evaluation_service = EvaluationService(llm_service, video_repo, storage_service.provider)
     app.state.video_service = video_service
 
     await app.state.query_service.initialize()
@@ -118,6 +124,11 @@ def create_app() -> FastAPI:
                        prefix="/api/v1/query", tags=["query"])
     app.include_router(health_routes.router,
                        prefix="/api/v1/health", tags=["health"])
+
+    app.include_router(evaluation_routes.router,
+                       prefix="/api/v1/evaluation", tags=["evaluation"])
+    app.include_router(settings_routes.router,
+                       prefix="/api/v1/settings", tags=["settings"])
 
     return app
 

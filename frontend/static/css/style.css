@@ -894,3 +894,23 @@ body {
     width: 100%;
     margin-top: 10px;
 }
+
+/* Tabs and the Evaluation view */
+.tabs { display: flex; gap: 8px; justify-content: center; margin-bottom: 16px; }
+.tab { padding: 8px 20px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; cursor: pointer; }
+.tab.active { background: #4f46e5; color: #fff; }
+#settingsView { max-width: 700px; margin: 0 auto; }
+#evaluationView { max-width: 1000px; margin: 0 auto; overflow: auto; }
+.eval-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.eval-message { color: #b45309; }
+.eval-table { border-collapse: collapse; margin-bottom: 8px; }
+.eval-table th, .eval-table td { border: 1px solid #e2e8f0; padding: 4px 12px; text-align: left; font-size: 13px; }
+.eval-question { border-bottom: 1px solid #f1f5f9; padding: 8px 0; }
+.eval-head { display: flex; gap: 10px; align-items: center; }
+.eval-text { flex: 1; font-weight: 600; }
+.eval-badge { font-size: 12px; padding: 2px 8px; border-radius: 10px; white-space: nowrap; }
+.eval-badge.pass { background: #dcfce7; color: #166534; }
+.eval-badge.fail { background: #fee2e2; color: #991b1b; }
+.eval-badge.neutral { background: #f1f5f9; color: #475569; }
+.eval-expected, .eval-result { font-size: 13px; color: #475569; margin: 4px 0 0 52px; }
+.eval-answer { white-space: pre-wrap; color: #0f172a; }

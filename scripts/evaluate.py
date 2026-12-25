@@ -19,7 +19,6 @@ graded as correct if it contains any of the `expect` phrases as whole words. Tha
 import argparse
 import asyncio
 import json
-import re
 import shutil
 import subprocess
 import sys
@@ -35,8 +34,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from src.services.llm_service.app.agent.core.video_agent import VideoAnalyticsAgent  # noqa: E402
-from src.services.llm_service.app.agent.tools.video_search import VideoSearchTool, search_across  # noqa: E402
+from src.services.llm_service.app.agent.tools.video_search import VideoSearchTool, rank_across, search_across  # noqa: E402
 from src.services.llm_service.app.gate import OutboundGate  # noqa: E402
+from src.services.query_services.app.domain.grading import is_correct, word_errors, words  # noqa: E402
+from src.services.query_services.app.domain.metrics import CUTOFFS, covers, retrieval_metrics  # noqa: E402
 from src.shared.config.settings import settings  # noqa: E402
 from src.shared.contracts.video_metadata import VideoMetadata, VideoPolicy  # noqa: E402
 from src.shared.storage.providers.vector.faiss_provider import FaissVectorProvider  # noqa: E402
@@ -45,19 +46,13 @@ from src.shared.storage.repository.video_repository import VideoRepository  # no
 
 PAUSE_SECONDS = 0.4  # silence between spoken lines
 WORDS_PER_MINUTE = 150
-UNITS = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
-         "seventeen eighteen nineteen").split()
-TENS = dict(zip("twenty thirty forty fifty sixty seventy eighty ninety".split(), range(20, 100, 10)))
-ADMITS_UNKNOWN = re.compile(
-    r"(\bnot\b|n't\b)[^.]{0,40}?\b(mention|say|said|state|specif|provid|contain|includ|discuss|cover|indicat|inform|tell|know)"
-    r"|\bno (information|mention|details?)\b|\b(cannot|can't|unable to) (determine|answer|find)\b", re.IGNORECASE)
 
 
-async def index(questions_set: Dict[str, Any], folder: Path, embeddings: Any) -> Any:
+async def index(questions_set: Dict[str, Any], folder: Path, embeddings: Any, window: int = 2) -> Any:
     """Build the search index the way the app does."""
     repo = VideoRepository(None, FaissVectorProvider(embeddings, str(folder / "vectors")), None, None)
     video_id = str(uuid.uuid4())
-    await repo.index_transcript(video_id, {"segments": questions_set["segments"]})
+    await repo.index_transcript(video_id, {"segments": questions_set["segments"]}, window)
     return await repo.get_vector_store(video_id)
 
 
@@ -68,15 +63,6 @@ def rank_of_answer(store: Any, question: Dict[str, Any]) -> Optional[int]:
         if found["start"] < end and found["end"] > start:
             return rank
     return None
-
-
-def is_correct(answer: str, question: Dict[str, Any]) -> bool:
-    if question["answer_at"] is None:
-        return bool(ADMITS_UNKNOWN.search(answer))
-    # Whole words, so that "no" is not found in "not"; common endings are allowed. A number may be followed by
-    # its unit ("500g"), but not by more digits: "9" is not found in "90".
-    return any(re.search(rf"(?<!\w){re.escape(phrase)}" + (r"(?!\d)" if phrase[-1].isdigit() else r"(s|d|ed|ing)?(?!\w)"),
-                         answer, re.IGNORECASE) for phrase in question["expect"])
 
 
 def search_scores(store: Any, questions: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -131,70 +117,49 @@ async def evaluate_videos(folder: Path, embeddings: Any,
 
     kinds: Dict[str, List[int]] = {}  # kind: [questions with every line sent, questions]
     missed = []
-    with tempfile.TemporaryDirectory() as temporary:
-        stores = {name: await index({"segments": segments}, Path(temporary) / name, embeddings)
-                  for name, segments in heard.items()}
-        for question in truth["questions"]:
-            if not question["needs"]:  # only shown, or not in any video
-                continue
-            excerpts = search_across(stores, question["question"])
-            found = [any(e["video_id"] == need["video"] and e["start"] < need["end"] and e["end"] > need["start"]
-                         for e in excerpts) for need in question["needs"]]
-            counted = kinds.setdefault(question["kind"], [0, 0])
-            counted[0] += all(found)
-            counted[1] += 1
-            if not all(found):
-                missed.append(f"{question['question']} ({sum(found)} of {len(found)} lines)")
+    windows: Dict[int, List[Dict[str, Any]]] = {}  # lines in a chunk: metrics of each question
+    for window in (1, 2, 3):
+        with tempfile.TemporaryDirectory() as temporary:
+            stores = {name: await index({"segments": segments}, Path(temporary) / name, embeddings, window)
+                      for name, segments in heard.items()}
+            for question in truth["questions"]:
+                if not question["needs"]:  # only shown, or not in any video
+                    continue
+                ranked = [(name, match.metadata["start"], match.metadata["end"])
+                          for name, match in rank_across(stores, question["question"], 10_000)]
+                windows.setdefault(window, []).append(retrieval_metrics(ranked, question["needs"]))
+                if window != 2:  # what the app uses
+                    continue
+                excerpts = search_across(stores, question["question"])
+                found = [any(covers(e["video_id"], e["start"], e["end"], need) for e in excerpts)
+                         for need in question["needs"]]
+                counted = kinds.setdefault(question["kind"], [0, 0])
+                counted[0] += all(found)
+                counted[1] += 1
+                if not all(found):
+                    missed.append(f"{question['question']} ({sum(found)} of {len(found)} lines)")
     got = words(" ".join(s["text"] for segments in heard.values() for s in segments))
-    return {"videos": len(heard), "words": len(said), "wrong": word_errors(said, got), "kinds": kinds, "missed": missed}
+    chunking = {window: {"mrr": sum(m["reciprocal_rank"] for m in made) / len(made),
+                         "at": {k: {name: sum(m["at"][k][name] for m in made) / len(made)
+                                    for name in made[0]["at"][k]} for k in CUTOFFS}}
+                for window, made in windows.items() if made}
+    return {"videos": len(heard), "words": len(said), "wrong": word_errors(said, got), "kinds": kinds, "missed": missed,
+            "chunking": chunking}
 
 
 def report_videos(result: Dict[str, Any]) -> None:
+    for window, scores in result["chunking"].items():
+        print(f"\n{window} transcript line(s) a chunk{' (what the app uses)' if window == 2 else ''}: "
+              f"MRR {scores['mrr']:.2f}")
+        print("   K   hit  recall  precision  NDCG")
+        for k, at in scores["at"].items():
+            print(f"  {k:2}  {at['hit']:.2f}    {at['recall']:.2f}       {at['precision']:.2f}  {at['ndcg']:.2f}")
     print(f"\n{result['videos']} videos, transcribed and asked together")
     print(f"  words wrong: {result['wrong']}/{result['words']} ({result['wrong'] / result['words']:.0%})")
     for kind, (complete, total) in result["kinds"].items():
         print(f"  {kind}: every needed line sent for {complete}/{total}")
     for question in result["missed"]:
         print(f"  missed: {question}")
-
-
-def words(text: str) -> List[str]:
-    """Words for comparing, with numbers as digits: "five hundred" and "500" are the same thing heard."""
-    found: List[str] = []
-    total: Optional[int] = None
-    text = re.sub(r"(?<=\d),(?=\d)", "", text.lower())
-    text = re.sub(r"(?<=\d)g\b", " grams", text)  # "500g" is "500 grams"
-    text = re.sub(r"\b(\d+00),? and (\d\d?)\b", lambda m: str(int(m[1]) + int(m[2])), text)  # "200 and 50"
-    tokens = re.findall(r"[a-z0-9']+", text)
-    for position, token in enumerate(tokens):
-        value = UNITS.index(token) if token in UNITS else TENS.get(token)
-        if value is not None:
-            # "twenty six" and "hundred and fifty" are one number; "one two" is two
-            if total is not None and not (total % 100 == 0 or (total % 10 == 0 and total % 100 >= 20 and value < 10)):
-                found.append(str(total))
-                total = None
-            total = (total or 0) + value
-        elif token in ("hundred", "thousand") and total is not None:
-            total = total * 100 if token == "hundred" else total * 1000
-        elif token == "and" and total is not None and total >= 100 and tokens[position + 1:] \
-                and (tokens[position + 1] in UNITS or tokens[position + 1] in TENS):
-            continue
-        else:
-            if total is not None:
-                found.append(str(total))
-                total = None
-            found.append(token)
-    return found + ([str(total)] if total is not None else [])
-
-
-def word_errors(said: List[str], heard: List[str]) -> int:
-    """The fewest words to change, add or remove to turn what was said into what was heard."""
-    row = list(range(len(heard) + 1))
-    for i, word in enumerate(said, 1):
-        previous, row[0] = row[0], i
-        for j, other in enumerate(heard, 1):
-            previous, row[j] = row[j], min(row[j] + 1, row[j - 1] + 1, previous + (word != other))
-    return row[-1]
 
 
 def speak(segments: List[Dict[str, Any]], folder: Path) -> Tuple[Path, List[Tuple[float, float]]]:

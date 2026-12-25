@@ -14,9 +14,11 @@ from ..prompts import (
     video_desc_extract_prompt_template,
     video_summary_prompt_template,
     chat_prompt,
-    multi_video_prompt
+    multi_video_prompt,
+    route_prompt,
 )
 from ..tools import VideoSearchTool
+from ...models import answer_model_name, chat_model, reasoning_level
 
 logger = get_logger(__name__)
 
@@ -31,17 +33,15 @@ class VideoAnalyticsAgent:
             "frame": video_desc_extract_prompt_template | self.llm | self.str_parser,
             "summary": video_summary_prompt_template | self.llm | self.str_parser,
             "chat": chat_prompt | self.llm | self.str_parser,
-            "multi_video": multi_video_prompt | self.llm | self.str_parser
+            "multi_video": multi_video_prompt | self.llm | self.str_parser,
+            "route": route_prompt | self.llm | self.str_parser
         }
         self.video_metadata = {"status": "idle"}
 
     def _init_llm(self, model, callbacks: Optional[list] = None):
-        if model == LLMModels.GEMINI:
-            from langchain_google_genai import ChatGoogleGenerativeAI
-            self.llm = ChatGoogleGenerativeAI(model=model, google_api_key=settings.GEMINI_API_KEY,
-                                              callbacks=callbacks)
-        else:
+        if model != LLMModels.GEMINI and not settings.ANSWER_MODEL:
             raise ValueError(f"Unsupported model: {model}")
+        self.llm = chat_model(answer_model_name(), callbacks, reasoning=reasoning_level("answer"))
 
     def _get_tools(self):
         """Define tools dynamically to bind to the current search instance."""
@@ -80,6 +80,20 @@ class VideoAnalyticsAgent:
             "transcript_text": transcript.get("text", ""),
             "visual_context": "\n".join(descriptions) or "None available"
         })
+
+    async def reply_without_videos(self, question: str, chat_history: List[dict]) -> Optional[str]:
+        """The reply, if the message needs nothing from the videos. None means search them.
+
+        Only a reply that says it is chat counts, so that anything unexpected still gets excerpts.
+        """
+        # Enough to tell that "and after that?" follows on from a question about a video
+        earlier = [m for m in chat_history[:-1] if m["role"] != "system"][-4:]
+        try:
+            written = await self.chains["route"].ainvoke({"question": question, "history": earlier})
+        except Exception as e:  # the answering call meets the same trouble, and handles it
+            logger.warning(f"Could not decide whether to search: {type(e).__name__}")
+            return None
+        return written.strip()[len("CHAT:"):].strip() or None if written.strip().startswith("CHAT:") else None
 
     async def answer_from_excerpts(self, question: str, excerpts: str) -> dict:
         """Answer from labelled excerpts of several videos, in one model call."""

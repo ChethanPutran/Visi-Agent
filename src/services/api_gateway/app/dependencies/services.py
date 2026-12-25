@@ -1,9 +1,17 @@
 from fastapi import Request
+from src.services.llm_service.app.llm_service import LLMService
 from src.services.video_ingestion.app.handlers.video_service import VideoService
 from src.services.query_services.app.handlers.query_service import QueryService
+from src.services.query_services.app.handlers.evaluation_service import EvaluationService
 
 def get_video_service(request: Request) -> VideoService:
     return request.app.state.video_service
 
 def get_query_service(request: Request) -> QueryService:
     return request.app.state.query_service
+
+def get_llm_service(request: Request) -> LLMService:
+    return request.app.state.llm_service
+
+def get_evaluation_service(request: Request) -> EvaluationService:
+    return request.app.state.evaluation_service

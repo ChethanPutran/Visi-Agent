@@ -43,8 +43,8 @@ class VideoSearchTool:
         return "\n---\n".join(f"[transcript {e['start']}s-{e['end']}s] {e['text']}" for e in found)
 
 
-def search_across(stores: Dict[str, VectorStore], query: str, k: int = EXCERPTS_ACROSS) -> List[Dict[str, Any]]:
-    """The best matches over several videos, each with its `video_id`. The video with the best match comes first.
+def rank_across(stores: Dict[str, VectorStore], query: str, k: int) -> List[Tuple[str, Any]]:
+    """The k best matches over several videos as (video ID, match), best first.
 
     Every index uses the same embedding model, so their distances can be compared. A smaller distance is better.
     """
@@ -52,8 +52,13 @@ def search_across(stores: Dict[str, VectorStore], query: str, k: int = EXCERPTS_
         (float(distance), video_id, match)
         for video_id, store in stores.items()
         for match, distance in store.similarity_search_with_score(query, k=k)]
+    return [(video_id, match) for _, video_id, match in sorted(found, key=lambda entry: entry[0])[:k]]
+
+
+def search_across(stores: Dict[str, VectorStore], query: str, k: int = EXCERPTS_ACROSS) -> List[Dict[str, Any]]:
+    """The best matches over several videos, each with its `video_id`. The video with the best match comes first."""
     matches: Dict[str, List[Any]] = {}
-    for _, video_id, match in sorted(found, key=lambda entry: entry[0])[:k]:
+    for video_id, match in rank_across(stores, query, k):
         matches.setdefault(video_id, []).append(match)
     return [{"video_id": video_id, **excerpt}
             for video_id, of_video in matches.items() for excerpt in VideoSearchTool._join(of_video)]
