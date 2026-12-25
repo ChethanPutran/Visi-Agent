@@ -10,7 +10,7 @@ from src.services.llm_service.app.agent.core.video_agent import VideoAnalyticsAg
 from src.services.llm_service.app.agent.core.local_agent import LocalAgent
 from src.services.llm_service.app.agent.tools.video_search import rank_across, search_across
 from src.services.llm_service.app import judge as judging
-from src.services.llm_service.app import vision
+from src.services.llm_service.app import second_look, vision
 from src.services.llm_service.app.gate import OutboundGate, Usage
 from src.services.llm_service.app.models import answer_model_name, chat_model, vision_model_name
 from src.services.llm_service.app import models
@@ -27,6 +27,10 @@ MODELS_FILE = "settings/models.json"
 
 class UnknownVideo(Exception):
     """A question named a video that is not in the library."""
+
+
+class CannotLook(Exception):
+    """The frames may not or cannot be looked at. The message says why."""
 
 
 class NothingToSearch(Exception):
@@ -374,6 +378,35 @@ class LLMService:
                 "reply": answer, "from_model": from_model,  # the answer without the list, and who wrote it
                 "videos_used": [{"video_id": video_id, "name": names[video_id]} for video_id in used],
                 "sources": [{key: e[key] for key in ("video_id", "start", "end", "text")} for e in found]}
+
+    async def look(self, question: str, parts: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """Answer from the original frames of these parts. Only videos set to Full send them."""
+        names: Dict[str, str] = {}
+        paths: Dict[str, str] = {}
+        for video_id in dict.fromkeys(part["video_id"] for part in parts):
+            metadata = await self.video_repo.get_video_metadata(video_id)
+            if metadata is None:
+                raise UnknownVideo(f"There is no video {video_id}. Refresh the library and ask again.")
+            names[video_id] = " ".join(metadata.filename.split())
+            paths[video_id] = metadata.storage_path
+        parts = [part for part in parts if self.gate.allows_frames(part["video_id"])][:second_look.MOST_PARTS]
+        if not parts:
+            raise CannotLook("Only videos set to Full send frames. Change the video's setting and try again.")
+        if self._mock:
+            raise CannotLook("Mock mode is on, so no model can look at the frames.")
+        if not vision_model_name():
+            raise CannotLook("Choose a model for reading frames in the Settings tab.")
+        if self.gate.remaining() == 0:
+            raise CannotLook(f"Daily limit of {self.gate.daily_limit} model calls reached, so nothing was sent.")
+
+        frames = await asyncio.to_thread(second_look.pictures, second_look.pick(parts), paths)
+        if not frames:
+            raise CannotLook("These parts have no picture to look at.")
+        model = chat_model(vision_model_name(), [self.gate.handler], reasoning=models.reasoning_level("vision"))
+        sent = list(dict.fromkeys(frame["video_id"] for frame in frames))
+        with self.gate.sending(sent, "video names, video frames and question", full=True):
+            answer = await second_look.ask(model, question, frames, names)
+        return {"answer": answer, "sources": [part for part in parts if part["video_id"] in sent]}
 
     def reads_frames(self, video_id: str) -> bool:
         """Whether frames of this video would be sent to be described."""

@@ -25,6 +25,7 @@ class NoChatFiles(Repo):
 
 def test_the_answer_says_which_parts_it_was_given(repo: Repo, monkeypatch) -> None:  # noqa: F811
     repo.__class__ = NoChatFiles
+    monkeypatch.setattr(llm_service.LLMService, "_instance", None)
     llm = llm_service.LLMService(repo, mock=True, gate=OutboundGate(repo.catalogue, 5))
     service = QueryService(llm, repo)
     app = FastAPI()

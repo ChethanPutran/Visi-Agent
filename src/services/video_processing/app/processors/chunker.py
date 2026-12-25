@@ -91,10 +91,10 @@ def _run(*command: str) -> bytes:
     return done.stdout
 
 
-def frame_at(video_path: str, seconds: float) -> bytes:
-    """The picture at this time as a JPEG, 480 pixels wide. Raises RuntimeError if there is none."""
+def frame_at(video_path: str, seconds: float, width: int = 480) -> bytes:
+    """The picture at this time as a JPEG, no wider than `width`. Raises RuntimeError if there is none."""
     picture = _run("ffmpeg", "-v", "error", "-ss", f"{seconds:.3f}", "-i", video_path, "-frames:v", "1",
-                   "-vf", "scale=480:-2", "-f", "image2pipe", "-c:v", "mjpeg", "-")
+                   "-vf", f"scale='min({width},iw)':-2", "-f", "image2pipe", "-c:v", "mjpeg", "-")
     if not picture:
         raise RuntimeError("There is no picture at that time")
     return picture

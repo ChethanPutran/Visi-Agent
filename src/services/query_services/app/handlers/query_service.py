@@ -54,7 +54,7 @@ class QueryService:
             
         result = await self.llm_service.chat(
             question=question,
-            chat_history=messages,
+            chat_history=self._for_model(video_id, messages),
             video_id=video_id)
         
         if result.get("error"):
@@ -68,12 +68,39 @@ class QueryService:
         result["confidence"] = result.get("confidence", 0.0)
         result["sources"] = result.get("sources", [])
 
-        messages.append({"role": "assistant", "content": result["answer"]})
+        messages.append(self._reply(result["answer"], result["sources"]))
         
         await self.repository.save_chat_history(video_id, messages)
          
         return result
     
+    @staticmethod
+    def _reply(answer: str, sources: list, frames: bool = False) -> dict:
+        """A saved answer, with the times behind it so that they can be shown again."""
+        reply = {"role": "assistant", "content": answer,
+                 "sources": [{key: source[key] for key in ("video_id", "start", "end")} for source in sources]}
+        return {**reply, "frames": True} if frames else reply
+
+    def _for_model(self, video_id: str, messages: list) -> list:
+        """The chat as a model may see it: words only, and nothing read from frames unless the video is still Full."""
+        kept: list = []
+        for message in messages:
+            if message.get("frames") and not self.llm_service.gate.allows_frames(video_id):
+                kept.pop()  # its question
+                continue
+            kept.append({"role": message["role"], "content": message["content"]})
+        return kept
+
+    async def look(self, question: str, sources: list, video_id: str | None) -> dict:
+        result = await self.llm_service.look(question, sources)
+        if video_id:
+            history = await self.repository.get_chat_history(video_id) or [
+                {"role": "system", "content": "You are an assistant that answers questions in 1-2 sentences."}]
+            history += [{"role": "user", "content": question},
+                        self._reply(result["answer"], result["sources"], frames=True)]
+            await self.repository.save_chat_history(video_id, history)
+        return result
+
     async def get_chat_history(self,
                            video_id: str):
         

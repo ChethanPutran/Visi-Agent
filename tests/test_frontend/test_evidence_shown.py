@@ -15,7 +15,12 @@ PAGE = """<!DOCTYPE html><meta charset="utf-8">
 <div id="chatContainer"></div><textarea id="chatInput"></textarea><pre id="result"></pre>
 <script>
 const sources = [{video_id: "video-2", start: 60, end: 70}];
-window.fetch = () => Promise.resolve({json: () => Promise.resolve({answer: "Bread.", sources})});
+const requests = [];
+window.fetch = (url, options) => {
+  requests.push({url, body: JSON.parse(options.body)});
+  const answer = url.endsWith("/look") ? "A loaf." : "Bread.";
+  return Promise.resolve({json: () => Promise.resolve({answer, sources})});
+};
 window.marked = {parse: text => text};
 window.DOMPurify = {sanitize: text => text};
 </script>
@@ -24,10 +29,14 @@ window.DOMPurify = {sanitize: text => text};
 window.onload = null;
 ALL_VIDEOS = [{id: "video-2", filename: "<img src=x>.mp4"}];
 document.getElementById("chatInput").value = "what was made";
-handleSendMessage().then(() => {
+handleSendMessage().then(async () => {
+  await document.querySelector(".evidence button").onclick();
   const links = [...document.querySelectorAll(".evidence a")];
   document.getElementById("result").textContent = JSON.stringify({
     links: links.map(a => [a.getAttribute("href"), a.textContent]),
+    look: requests[1],
+    replies: [...document.querySelectorAll(".ai .message-content")].map(e => e.firstChild.textContent),
+    buttons: document.querySelectorAll(".evidence button").length,
     injected: document.querySelectorAll('img[src="x"]').length,
   });
 });
@@ -50,7 +59,15 @@ def shown(tmp_path_factory: pytest.TempPathFactory) -> dict:
 
 
 def test_each_part_links_to_its_picture_and_shows_its_time(shown: dict) -> None:
-    [[link, caption]] = shown["links"]
+    [link, caption] = shown["links"][0]
     assert link.endswith("/videos/video-2/frame?at=65")
     assert caption == "<img src=x>.mp4 1:00\u20131:10"
     assert shown["injected"] == 0
+
+
+def test_the_frames_are_looked_at_only_when_asked(shown: dict) -> None:
+    assert shown["look"]["url"].endswith("/query/look")
+    assert shown["look"]["body"] == {"question": "what was made", "video_id": None,
+                                     "sources": [{"video_id": "video-2", "start": 60, "end": 70}]}
+    assert shown["replies"] == ["Bread.", "From the frames: A loaf."]
+    assert shown["buttons"] == 1  # none under the second look itself
