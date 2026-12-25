@@ -2,7 +2,7 @@
 
 Purpose: decide how multi-video, event and voice questions work, and how answers show evidence and limits (R8, R16, R17).
 
-Status: multi-video questions built; event and voice questions are design
+Status: multi-video questions, the Evaluation tab, per-task models and message routing built; event and voice questions are design
 
 ## Multi-video questions (R8)
 

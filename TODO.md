@@ -9,17 +9,22 @@ Requirements are never removed; work that does not fit this project stays under 
 ## Owner actions
 - [ ] Turn on the commit check in each clone: `git config core.hooksPath .githooks && git config commit.template .gitmessage`.
 - [ ] Turn on private vulnerability reporting on GitHub; `SECURITY.md` relies on it.
-- [ ] Set the daily Gemini limit, the longest video and the languages to support ([D09](docs/design/d09-roadmap.md)).
+- [ ] Set the daily model call limit, the longest video and the languages to support ([D09](docs/design/d09-roadmap.md)).
+  The limit can now be set in the Settings tab; the other two are open.
+- [ ] Run the evaluation with all four sample videos set to Full and processed again, to get a first comparable score.
 
 ## Release 1: foundation
 1. [x] Deletion fix (done in `b33bea3`, ISS-0001), untrack `data/` and `logs/` (ISS-0006), commit the current fixes.
 2. [x] Catalogue with chunks, and saved jobs ([D02](docs/design/d02-architecture.md), ISS-0018). Versions of a video come with step 7.
 3. [x] Outbound gate with video policies and a stand-in model ([D02](docs/design/d02-architecture.md), ISS-0025).
-4. [x] Evaluation set, including questions the video cannot answer (`evaluation/`, `scripts/evaluate.py`). Answers
-   written by Gemini have not been scored yet.
+4. [x] Evaluation set, including questions the video cannot answer (`evaluation/`, `scripts/evaluate.py`). One run
+   with a judge model has scored written answers, with most sample videos Private, so it is not yet a baseline.
 5. [x] Duplicate detection, R5 ([D03](docs/design/d03-duplicates-and-versions.md)).
-6. [x] Multi-video questions, R8 ([D04](docs/design/d04-questions-and-answers.md), ISS-0013).
+6. [x] Multi-video questions, R8 ([D04](docs/design/d04-questions-and-answers.md), ISS-0013; PR #9).
 7. [ ] Visual and sound indexing, R9 and R10 ([D05](docs/design/d05-visual-and-sound.md), ISS-0015).
+   - [x] Frames of Full videos described at each change of scene and searched (PR #10).
+   - [ ] Measure the answers to visual questions.
+   - [ ] Index sound and music, R10.
 8. [ ] Look again at frames, with timestamped evidence, R9.
 
 ## Release 2
@@ -33,6 +38,14 @@ Requirements are never removed; work that does not fit this project stays under 
 14. [ ] Online item search, R13 ([D05](docs/design/d05-visual-and-sound.md)).
 15. [ ] Private face matching, R18 ([D06](docs/design/d06-people-and-entities.md)); needs working access control (ISS-0007).
 16. [ ] Entity memory, R19.
+
+## Added outside the roadmap
+- [x] Evaluation tab with retrieval measures, a judge model, cost, saved results and run history (PRs #10, #11).
+- [x] A choice of provider, model and reasoning level for each task, AIRouter and OpenAI-compatible services
+  included ([D04](docs/design/d04-questions-and-answers.md); PR #10).
+- [x] General chat answered without searching the videos (ISS-0042; PR #10).
+- [x] Page: several uploads at once, thumbnails, Status and History, one screen (PRs #10, #11); processing details,
+  model calls, the daily limit, Reprocess and a connecting screen (PR #12).
 
 ## Future work
 17. [ ] Live video, R12, and hands-free voice, R17 ([D07](docs/design/d07-live-and-motion.md)).
