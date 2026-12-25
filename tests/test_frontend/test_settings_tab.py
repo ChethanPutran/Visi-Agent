@@ -10,7 +10,7 @@ from tests.test_frontend.test_untrusted_text import APP_JS, CHROME
 
 PAGE = """<!DOCTYPE html><meta charset="utf-8">
 <p id="settingsMessage"></p><table><tbody id="modelList"></tbody></table><table><tbody id="providerList"></tbody></table>
-<input id="providerName"><input id="providerUrl"><pre id="result"></pre>
+<input id="dailyCalls" type="number"><span id="callsLeft"></span><input id="providerName"><input id="providerUrl"><pre id="result"></pre>
 <script>__APP_JS__</script><script>__EVALUATION_JS__</script><script>__SETTINGS_JS__</script>
 <script>
 window.onload = null;
@@ -19,9 +19,13 @@ let state = {providers: [provider("airouter", true), provider("google", true), p
   tasks: {answer: {provider: "airouter", model: "a", reasoning: "", levels: ["none", "low"]},
           judge: {provider: "airouter", model: "a", reasoning: "low", levels: ["none", "low"]},
           vision: {provider: "", model: "", reasoning: "", levels: []}}};
-const sent = [];
+const sent = [], limits = [];
 window.fetch = async (url, options) => {
   const path = url.split("/settings/")[1];
+  if (path === "limits") {
+    if (options) limits.push(JSON.parse(options.body));
+    return {ok: true, json: async () => ({daily_calls: options ? 150 : 50, calls_left: options ? 100 : 0})};
+  }
   if (!options) {
     const name = `${path.split("/")[1]}-one`;
     return {ok: true, json: async () => path === "models" ? state : [{name, label: `${name} (price)`, levels: ["low", "high"]}]};
@@ -61,8 +65,13 @@ const get = id => document.getElementById(id);
   await addProvider();
   const added = get("settingsMessage").textContent;
   await removeProvider("mine");
+  await loadLimits();
+  const before = [get("dailyCalls").value, get("callsLeft").textContent];
+  get("dailyCalls").value = ""; await saveLimits();
+  get("dailyCalls").value = "150"; await saveLimits();
+  const limit = [before, limits, get("callsLeft").textContent];
   document.getElementById("result").textContent = JSON.stringify(
-    {reasoning, thought, forNewModel, disabled, unchanged, offered, first, selected, typing, typed, sent, added, removable: removeButtons.length});
+    {limit, reasoning, thought, forNewModel, disabled, unchanged, offered, first, selected, typing, typed, sent, added, removable: removeButtons.length});
 })();
 </script>"""
 
@@ -111,3 +120,7 @@ def test_reasoning_offers_what_the_chosen_model_takes(shown: dict) -> None:
     assert shown["reasoning"] == [["", "none", "low"], "low", True]
     assert shown["thought"] == {"answer": {"provider": "airouter", "model": "a", "reasoning": "low"}}
     assert shown["forNewModel"] == [["", "low", "high"], ""]  # the old model's level is not carried over
+
+
+def test_the_daily_limit_is_shown_and_saved(shown: dict) -> None:
+    assert shown["limit"] == [["50", "0 left today"], [{"daily_calls": 150}], "100 left today"]  # "" is not sent

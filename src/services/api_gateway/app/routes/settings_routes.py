@@ -3,7 +3,7 @@ import asyncio
 from typing import Callable, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from src.services.api_gateway.app.dependencies.services import get_llm_service
 from src.services.llm_service.app import models
@@ -54,6 +54,18 @@ class ModelOption(BaseModel):
 class NewProvider(BaseModel):
     name: str
     base_url: str
+
+
+class Limits(BaseModel):
+    daily_calls: int = Field(ge=0, le=100_000)  # 0 stops all model calls
+
+
+class LimitState(Limits):
+    calls_left: int  # today
+
+
+def limit_state(llm_service: LLMService) -> LimitState:
+    return LimitState(daily_calls=llm_service.gate.daily_limit, calls_left=llm_service.gate.remaining())
 
 
 def current() -> ModelSettings:
@@ -124,3 +136,17 @@ async def list_models(name: str, vision: bool = False):
         raise HTTPException(status_code=404, detail=str(e))
     except models.ModelUnavailable as e:
         raise HTTPException(status_code=502, detail=str(e))
+
+
+@router.get("/limits", response_model=LimitState)
+async def get_limits(llm_service: LLMService = Depends(get_llm_service)):
+    """The daily limit of model calls, and how many are left"""
+    return limit_state(llm_service)
+
+
+@router.put("/limits", response_model=LimitState)
+async def set_limits(limits: Limits, llm_service: LLMService = Depends(get_llm_service)):
+    """Change the daily limit of model calls. It applies at once."""
+    models.choose_daily_limit(limits.daily_calls)
+    await llm_service.save_model_settings()
+    return limit_state(llm_service)

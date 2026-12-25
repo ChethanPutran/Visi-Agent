@@ -3,12 +3,15 @@
 The check sits on the model itself (`handler`), because one question can make several model calls.
 A call made outside `sending()` is refused.
 """
+import time
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import Any, Iterator, Optional, Sequence, Tuple, Union
+from datetime import datetime
+from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple, Union
 
 from langchain_core.callbacks import BaseCallbackHandler
 
+from src.shared.contracts.model_call import ModelCall
 from src.shared.contracts.video_metadata import VideoPolicy
 from src.shared.logging.logger import get_logger
 from src.shared.storage.repository.catalogue import Catalogue
@@ -18,6 +21,7 @@ logger = get_logger(__name__)
 # (video IDs, what kind of data) for the request being made
 _sending: ContextVar[Optional[Tuple[Tuple[str, ...], str, bool]]] = ContextVar("sending", default=None)
 _usage: ContextVar[Optional["Usage"]] = ContextVar("usage", default=None)
+_calls: ContextVar[Optional[List[ModelCall]]] = ContextVar("calls", default=None)
 
 
 class Usage:
@@ -50,6 +54,15 @@ class OutboundGate:
 
     def remaining(self) -> int:
         return max(self.daily_limit - self.catalogue.calls_today(), 0)
+
+    @contextmanager
+    def recording(self, calls: List[ModelCall]) -> Iterator[None]:
+        """Each model call made inside is added to `calls`, including one that is refused."""
+        token = _calls.set(calls)
+        try:
+            yield
+        finally:
+            _calls.reset(token)
 
     @contextmanager
     def sending(self, video_ids: Union[str, Sequence[str]], what: str, full: bool = False) -> Iterator[Usage]:
@@ -92,17 +105,44 @@ class _GateHandler(BaseCallbackHandler):
 
     def __init__(self, gate: OutboundGate):
         self.gate = gate
+        self._running: Dict[Any, Tuple[ModelCall, float]] = {}  # recorded calls not yet answered, by run ID
 
     def on_chat_model_start(self, *args: Any, **kwargs: Any) -> None:
-        self.gate.record_call()
+        calls, context = _calls.get(), _sending.get()
+        call = None
+        if calls is not None:
+            model = (kwargs.get("metadata") or {}).get("ls_model_name", "")
+            call = ModelCall(at=datetime.now(), what=context[1] if context else "", model=model)
+            calls.append(call)
+        try:
+            self.gate.record_call()
+        except (NotAllowed, DailyLimitReached) as e:
+            if call:
+                call.error = f"Not sent: {e}"
+            raise
+        if call:
+            self._running[kwargs.get("run_id")] = (call, time.perf_counter())
+
+    def on_llm_error(self, error: BaseException, **kwargs: Any) -> None:
+        running = self._running.pop(kwargs.get("run_id"), None)
+        if running:
+            call, started = running
+            # The kind only: a provider's message can quote what was sent
+            call.seconds, call.error = round(time.perf_counter() - started, 2), type(error).__name__
 
     def on_llm_end(self, response: Any, **kwargs: Any) -> None:
         used = _usage.get()
-        if used is None:
-            return
+        running = self._running.pop(kwargs.get("run_id"), None)
+        if running:
+            running[0].seconds = round(time.perf_counter() - running[1], 2)
         for generation in (g for of_prompt in response.generations for g in of_prompt):
             reported = getattr(getattr(generation, "message", None), "usage_metadata", None)
-            if reported:
+            if not reported:
+                continue
+            if running:
+                running[0].input_tokens += reported["input_tokens"]
+                running[0].output_tokens += reported["output_tokens"]
+            if used is not None:
                 used.tokens += reported["total_tokens"]
                 used.input_tokens += reported["input_tokens"]
                 used.output_tokens += reported["output_tokens"]

@@ -8,6 +8,20 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
 </head>
 <body>
+    <div id="connecting" class="connecting" role="status">
+        <div class="spinner"></div>
+        <p>Connecting to Visi-Agent...</p>
+        <p id="connectingHint" class="connecting-hint hidden">The backend is not answering yet. If it is not running, start it with: .venv/bin/python main.py</p>
+    </div>
+    <div id="details" class="details hidden" onclick="if (event.target === this) closeDetails()">
+        <div class="details-box" role="dialog" aria-labelledby="detailsTitle">
+            <div class="card-header">
+                <h3 id="detailsTitle"></h3>
+                <button class="btn-small" onclick="closeDetails()">Close</button>
+            </div>
+            <div id="detailsBody"></div>
+        </div>
+    </div>
     <div class="app-wrapper">
         <header class="main-header">
             <div class="logo">
@@ -60,6 +74,13 @@
             <table class="eval-table"><tbody id="modelList"></tbody></table>
             <button class="btn-primary" onclick="saveModels()">Save</button>
             <p id="settingsMessage" class="eval-message"></p>
+            <h3>Limits</h3>
+            <div class="eval-controls">
+                <label>Model calls a day <input id="dailyCalls" type="number" min="0" step="1"></label>
+                <button class="btn-secondary" onclick="saveLimits()">Save limit</button>
+                <span id="callsLeft"></span>
+            </div>
+            <p class="eval-expected">Covers every model and provider. 0 stops all model calls.</p>
             <h3>Providers</h3>
             <table class="eval-table"><tbody id="providerList"></tbody></table>
             <div class="eval-controls">

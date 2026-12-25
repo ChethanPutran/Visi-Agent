@@ -1,5 +1,7 @@
 import asyncio
 import os
+from collections import Counter
+from contextlib import nullcontext
 from dataclasses import dataclass
 import uuid
 from datetime import datetime
@@ -11,7 +13,8 @@ from src.shared.storage.repository.video_repository import VideoRepository
 from src.shared.storage.factories import QueueService
 from src.shared.contracts.video_metadata import VideoMetadata
 from src.services.api_gateway.app.schemas.video_schemas import VideoStatus
-from src.services.video_processing.app.contracts.schemas import VideoProcessingStatus, ProcessingStage, ProcessingStageInfo
+from src.services.video_processing.app.contracts.schemas import (
+    ProcessingStage, ProcessingStageInfo, SceneDescription, VideoDetails, VideoProcessingStatus)
 from src.shared.logging.logger import get_logger
 from src.services.video_processing.app.processors.video_pipeline import VideoPipeline
 from src.services.video_processing.app.processors.chunker import CHUNKER_VERSION, build_chunks, looks_like_copy
@@ -252,16 +255,20 @@ class VideoService:
                                             "message": "Initializing pipeline..."})
 
             # 2. Run pipeline (This will call progress_callback many times)
-            result = await self.pipeline.process(
-                video_path=video_path,
-                video_id=video_id,
-                enable_vision_analysis=enable_vision_analysis,
-                callback=progress_callback,
-                transcript=saved_transcript,
-                summary=saved_summary,
-                on_transcript=save_transcript,
-                on_summary=save_summary
-            )
+            gate = getattr(self.mcp_manager, "gate", None)
+            if gate and status_obj.calls is None:
+                status_obj.calls = []
+            with gate.recording(status_obj.calls) if gate else nullcontext():
+                result = await self.pipeline.process(
+                    video_path=video_path,
+                    video_id=video_id,
+                    enable_vision_analysis=enable_vision_analysis,
+                    callback=progress_callback,
+                    transcript=saved_transcript,
+                    summary=saved_summary,
+                    on_transcript=save_transcript,
+                    on_summary=save_summary
+                )
 
             # 3. Save Results
             if save_results and result.get("success"):
@@ -392,6 +399,29 @@ class VideoService:
         if summary:
             await self.repository.save_summary(video_id, summary)
         return summary
+
+    async def get_video_details(self, video_id: str) -> Optional[VideoDetails]:
+        """What is saved about a video. Nothing is generated, so looking costs no model call."""
+        metadata = await self.repository.get_video_metadata(video_id)
+        if not metadata:
+            return None
+        transcript = await self.repository.get_transcript(video_id) or {}
+        frames = await self.repository.get_frames_data(video_id) or []
+        return VideoDetails(
+            video_id=video_id, name=metadata.filename, policy=metadata.policy.value, file_size=metadata.file_size,
+            duration=metadata.duration, width=metadata.width, height=metadata.height, fps=metadata.fps,
+            uploaded_at=metadata.upload_time, status=await self.repository.get_video_status(video_id),
+            transcript=[{key: s.get(key) for key in ("start", "end", "text")} for s in transcript.get("segments", [])],
+            scenes=[SceneDescription(start=f.get("start", f.get("start_time", 0)),
+                                     end=f.get("end", f.get("end_time", 0)), description=f["description"])
+                    for f in frames if f.get("description")],
+            summary=await self.repository.get_summary(video_id),
+            chunks=dict(Counter(c.track.value for c in self.repository.catalogue.get_chunks(video_id))))
+
+    def calls_left(self) -> Optional[int]:
+        """Model calls left today, or None if there is no model to count them for."""
+        gate = getattr(self.mcp_manager, "gate", None)
+        return gate.remaining() if gate else None
 
     def set_policy(self, video_id: str, policy: VideoPolicy) -> bool:
         """Returns False if there is no such video."""

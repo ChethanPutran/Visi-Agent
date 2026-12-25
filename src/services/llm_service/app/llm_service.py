@@ -57,6 +57,7 @@ class LLMService:
         self._mock = mock
         self.video_repo = video_repo
         self.gate = gate or OutboundGate(video_repo.catalogue, settings.GEMINI_DAILY_LIMIT)
+        self._default_limit = self.gate.daily_limit  # used until a limit is set in the page
         self.sessions: Dict[str, VideoSession] = {}
         self.agent_pool: Dict[str, VideoAnalyticsAgent] = {}
         self._initialized = True
@@ -397,10 +398,16 @@ class LLMService:
         if await storage.file_exists(MODELS_FILE):
             with await storage.get_file(MODELS_FILE) as file:
                 models.load(json.loads(file.read()))
+        self._apply_limit()
+
+    def _apply_limit(self) -> None:
+        chosen = models.chosen_daily_limit()
+        self.gate.daily_limit = self._default_limit if chosen is None else chosen
 
     async def save_model_settings(self) -> None:
         """Keep the choices for after a restart, and use them from the next question."""
         await self.video_repo.storage.save_file(BytesIO(json.dumps(models.saved()).encode()), MODELS_FILE)
+        self._apply_limit()
         # Loaded agents hold the old model
         self.agent_pool.clear()
         self.sessions.clear()

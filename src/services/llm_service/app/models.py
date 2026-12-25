@@ -42,6 +42,7 @@ GOOGLE_BUDGETS = {"none": 0, "minimal": 512, "low": 1024, "medium": 8192, "high"
 _providers: Dict[str, str] = {}  # added in the page: name to base URL
 _tasks: Dict[str, str] = {}  # chosen in the page: task to provider:model, "" for off
 _reasoning: Dict[str, List[str]] = {}  # task to [the model it was chosen for, level]
+_limits: Dict[str, int] = {}  # set in the page
 _prices: Dict[str, Tuple[float, float]] = {}  # AIRouter's, kept once fetched
 
 
@@ -58,10 +59,21 @@ def load(saved: dict) -> None:
     _tasks.update(saved.get("tasks", {}))
     _reasoning.clear()
     _reasoning.update(saved.get("reasoning", {}))
+    _limits.clear()
+    _limits.update(saved.get("limits", {}))
 
 
 def saved() -> dict:
-    return {"providers": dict(_providers), "tasks": dict(_tasks), "reasoning": dict(_reasoning)}
+    return {"providers": dict(_providers), "tasks": dict(_tasks), "reasoning": dict(_reasoning), "limits": dict(_limits)}
+
+
+def chosen_daily_limit() -> Optional[int]:
+    """The daily limit of model calls set in the page, None to leave it to the env file."""
+    return _limits.get("daily_calls")
+
+
+def choose_daily_limit(calls: int) -> None:
+    _limits["daily_calls"] = calls
 
 
 def providers() -> Dict[str, str]:

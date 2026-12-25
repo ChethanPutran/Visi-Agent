@@ -22,8 +22,31 @@ async function callSettings(path, method = "GET", body) {
     return null;
 }
 
+function showLimits(data) {
+    document.getElementById("dailyCalls").value = data.daily_calls;
+    document.getElementById("callsLeft").textContent = `${data.calls_left} left today`;
+}
+
+async function loadLimits() {
+    if (!document.getElementById("dailyCalls")) return;
+    const data = await callSettings("limits");
+    if (data) showLimits(data);
+}
+
+async function saveLimits() {
+    const value = document.getElementById("dailyCalls").value.trim();
+    const daily_calls = Number(value);
+    if (!value || !Number.isInteger(daily_calls) || daily_calls < 0) return sayInSettings("Enter a whole number, 0 or more.");
+    const data = await callSettings("limits", "PUT", { daily_calls });
+    if (data) {
+        showLimits(data);
+        sayInSettings("Limit saved. It applies at once.");
+    }
+}
+
 async function loadModels() {
     sayInSettings("");
+    loadLimits();
     const data = await callSettings("models");
     if (data) showModels(data);
 }

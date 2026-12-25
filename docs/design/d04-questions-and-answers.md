@@ -130,5 +130,12 @@ stay in the file. It holds text from the sample videos only. Each “Run all” 
 `data/evaluation/history.json` and shown under “Run history” with its models, how many sample videos could be sent,
 and its scores; nothing there is replaced by a later run.
 
+Each processing run records its model calls (time, kind of data, model, tokens, time taken, failure or refusal) in the
+video's status. `GET /api/v1/videos/{id}/details` returns that with the saved transcript, frame descriptions and summary;
+the page shows it when a status card is clicked, and it never calls a model.
+
+The daily limit of model calls is set in the Settings tab (`GET/PUT /api/v1/settings/limits`), kept with the model
+choices and applied at once. Until it is set there, `GEMINI_DAILY_LIMIT` gives it.
+
 The Evaluation tab shows each run's cost (input and output tokens at AIRouter's listed prices) and an estimate for
 “Run all”. Google's and added providers' prices are not known, so their cost is shown as unknown.
