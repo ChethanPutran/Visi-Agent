@@ -3,7 +3,7 @@ from typing import Any, Dict, List, Tuple
 from src.shared.storage.base import VectorStore
 
 EXCERPTS = 3  # best matches taken for a question; each brings up to four transcript lines, so at most twelve are sent
-EXCERPTS_ACROSS = 15  # the same, shared between all the videos of a multi-video question
+EXCERPTS_ACROSS = 30  # the same, shared between all the videos of a multi-video question
 
 
 class VideoSearchTool:

@@ -22,7 +22,7 @@ a model, within a daily limit set in the Settings tab. Frames are sent only for 
 
 **Question flow.** The API loads the video’s own FAISS index, building it from the transcript on first use. A greeting or thanks gets a fixed reply. Otherwise, if the gate allows it, the model is first asked whether the videos are needed; if they are, the API sends the closest transcript excerpts with the question and chat. The index holds neighbouring segments in pairs, the three best pairs are taken, each with one segment on either side, and those that touch are joined, so at most twelve segments are sent. An index made by an older version is built again on first use. For a question about a video the excerpts are always attached, because the model was seen answering without searching and inventing content.
 
-**Questions across videos.** With no video selected, the page asks across the library. The fifteen best matches from all
+**Questions across videos.** With no video selected, the page asks across the library. The thirty best matches from all
 indexes go to the model in one call, without chat history, and the answer lists the videos used. Private videos are left
 out.
 
