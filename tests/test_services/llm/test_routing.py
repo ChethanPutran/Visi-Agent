@@ -63,3 +63,12 @@ def test_one_video_is_routed_too(repo: Repo, routed, decision: str, answer: str,
     result = asyncio.run(llm.chat(message, [{"role": "user", "content": message}], BREAD))
     assert result["answer"] == answer and len(calls) == taken
     assert "Excerpts" not in calls[0]
+
+
+def test_a_question_for_a_fact_is_not_to_be_answered_from_general_knowledge() -> None:
+    from src.services.llm_service.app.agent.prompts import route_prompt
+
+    rules = route_prompt.format_messages(question="How much is a flat white?", history=[])[0].content
+
+    # A real model answered this one itself; only a real model can show that the rule is followed
+    assert "even if you think you know a general answer" in rules and "SEARCH" in rules
