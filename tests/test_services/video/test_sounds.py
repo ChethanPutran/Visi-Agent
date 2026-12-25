@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from src.shared.contracts.video_metadata import VideoPolicy
 from src.services.llm_service.app.agent.tools.video_search import VideoSearchTool
 from src.services.video_processing.app.processors.audio import sounds
 from src.services.video_processing.app.processors.video_pipeline import VideoPipeline
@@ -95,3 +96,25 @@ def test_what_was_shown_is_not_crowded_out_by_speech() -> None:
     found = VideoSearchTool(Ranked()).excerpts("who is in charge of the menus")
 
     assert [e["text"] for e in found] == ["menus", "menus", "menus", "(seen) Menus: Sam"]
+
+
+def test_text_on_screen_is_searched_on_its_own_and_sent_once(tmp_path: Path) -> None:
+    service = server(tmp_path)
+    repo = service.repository
+    repo.vector_store = FaissVectorProvider(Words(), str(tmp_path / "vectors"))
+    board = {"start": 67, "end": 71, "description": "A white sign with a grey border on a beige background",
+             "on_screen_text": "Menus Sam"}
+
+    async def run() -> tuple:
+        video_id = (await service.upload_video(upload("a.mp4", b"content"))).metadata.id
+        repo.catalogue.set_policy(video_id, VideoPolicy.FULL)
+        await repo.save_frames(video_id, [board])
+        await repo.index_transcript(video_id, {"segments": []})
+        store = await repo.get_vector_store(video_id)
+        return store.similarity_search("anything", k=10), VideoSearchTool(store).excerpts("menus")
+
+    indexed, found = asyncio.run(run())
+
+    assert sorted(d.page_content for d in indexed) == ["A white sign with a grey border on a beige background",
+                                                       "Menus Sam"]
+    assert [e["text"] for e in found] == ["(seen) A white sign with a grey border on a beige background"]

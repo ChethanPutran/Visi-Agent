@@ -27,7 +27,7 @@ logger = get_logger(__name__)
 
 # The first run and two retries. A video that keeps stopping the server must not be retried for ever
 MAX_JOB_ATTEMPTS = 3
-INDEX_VERSION = 3  # raise when what is indexed changes, so that older indexes are built again
+INDEX_VERSION = 4  # raise when what is indexed changes, so that older indexes are built again
 NEIGHBOURS = 1  # transcript lines sent on each side of a match
 
 
@@ -520,10 +520,13 @@ class VideoRepository:
         for number, entry in enumerate(shown):
             # Numbers far apart, so that a description is never joined to speech or to another scene
             line = [1_000_000 + 2 * number, entry["start"], entry["end"], f"(seen) {entry['description']}"]
-            documents.append(Document(
-                page_content=entry["description"],
-                metadata={"type": "visual", "index": INDEX_VERSION, "start": line[1], "end": line[2],
-                          "lines": [line]}))
+            # Text on screen is also searched on its own: in a long description of a scene, a sign or a board is
+            # drowned by colours and positions. Both entries stand for the same line, which is sent once
+            for searched in filter(None, (entry["description"], entry.get("on_screen_text", "").strip())):
+                documents.append(Document(
+                    page_content=searched,
+                    metadata={"type": "visual", "index": INDEX_VERSION, "start": line[1], "end": line[2],
+                              "lines": [line]}))
         for number, entry in enumerate(sounds):
             names = ", ".join(entry["sounds"])
             line = [2_000_000 + 2 * number, entry["start"], entry["end"], f"(heard) {names}"]
