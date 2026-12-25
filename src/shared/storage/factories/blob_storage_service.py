@@ -1,7 +1,6 @@
 from src.shared.config.settings import settings, StorageProviders
 from src.shared.storage.base.base_storage import StorageProvider
 from src.shared.storage.providers.blobs.local_storage import LocalStorageProvider
-from src.shared.storage.providers.blobs.s3_provider import S3StorageProvider
 from src.shared.logging.logger import get_logger
 
 logger = get_logger(__name__)
@@ -19,7 +18,7 @@ class BlobStorageService:
         if storage_provider == StorageProviders.LOCAL:
             self._provider = LocalStorageProvider(settings.STORAGE_PATH)
         elif storage_provider == StorageProviders.S3:
-            # Placeholder for remote provider initialization (e.g. S3, GCS)
+            from src.shared.storage.providers.blobs.s3_provider import S3StorageProvider
             self._provider = S3StorageProvider()
         else:
             raise ValueError(f"Unsupported storage provider: {storage_provider}")

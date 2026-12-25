@@ -31,7 +31,7 @@ def test_whisper_uses_the_model_folder(monkeypatch: pytest.MonkeyPatch) -> None:
     from src.services.video_processing.app.processors.audio import transcriber
 
     asked = {}
-    monkeypatch.setattr(transcriber.whisper, "load_model", lambda name, **options: asked.update(options) or "model")
+    monkeypatch.setattr("whisper.load_model", lambda name, **options: asked.update(options) or "model")
     monkeypatch.setattr(transcriber.Transcriber, "_model", None)
     assert transcriber.Transcriber().get_model() == "model"
     assert asked["download_root"].endswith("models/whisper")
