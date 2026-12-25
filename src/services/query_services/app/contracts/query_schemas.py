@@ -218,6 +218,33 @@ class LookResponse(BaseModel):
     sources: List[VideoExcerpt]
 
 
+class Box(BaseModel):
+    """A part of a frame, in fractions of its width and height"""
+    x: float = Field(..., ge=0, lt=1)
+    y: float = Field(..., ge=0, lt=1)
+    width: float = Field(..., gt=0, le=1)
+    height: float = Field(..., gt=0, le=1)
+
+
+class FindItemRequest(BaseModel):
+    """Schema for finding an item boxed in one frame"""
+    video_id: str
+    at: float = Field(..., ge=0, allow_inf_nan=False, description="Time of the frame in seconds")
+    box: Box
+
+
+class ShopLink(BaseModel):
+    name: str
+    url: str
+
+
+class FindItemResponse(BaseModel):
+    description: str
+    search: str = Field(..., description="The words the links search for; empty if there is no item to buy")
+    links: List[ShopLink]
+    picture: str = Field(..., description="What was sent, as a data URL")
+
+
 class RecreateRequest(BaseModel):
     """Schema for rebuilding what one part of a video shows"""
     source: VideoExcerpt

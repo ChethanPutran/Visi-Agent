@@ -12,6 +12,8 @@ from src.services.query_services.app.contracts.query_schemas import (
     MultiVideoQueryRequest,
     LookRequest,
     LookResponse,
+    FindItemRequest,
+    FindItemResponse,
     RecreateRequest,
     RecreateResponse,
     MultiVideoQueryResponse,
@@ -59,6 +61,24 @@ async def look_at_frames(
         # The kind only: a provider's message can quote what was sent
         logger.error(f"Could not look at the frames: {type(e).__name__}")
         raise HTTPException(status_code=502, detail=f"The model could not look at the frames ({type(e).__name__})")
+
+
+@router.post("/find-item", response_model=FindItemResponse)
+async def find_item(
+    request: FindItemRequest,
+    query_service: QueryService = Depends(get_query_service)
+):
+    """Describe the item boxed in a frame and link to searches for it. One model call."""
+    try:
+        return await query_service.find_item(request.video_id, request.at, request.box.model_dump())
+    except UnknownVideo as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except CannotLook as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except Exception as e:
+        # The kind only: a provider's message can quote what was sent
+        logger.error(f"Could not describe an item: {type(e).__name__}")
+        raise HTTPException(status_code=502, detail=f"The model could not describe the item ({type(e).__name__})")
 
 
 @router.post("/recreate", response_model=RecreateResponse)
