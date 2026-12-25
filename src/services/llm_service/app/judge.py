@@ -22,7 +22,10 @@ judge_prompt = ChatPromptTemplate.from_messages([
                "context_utilization: share of the helpful excerpts that the answer used\n"
                "completeness: share of the expected answer that the answer covers\n"
                "contradiction: true if the answer contradicts the excerpts\n"
-               "unsupported: list of claims in the answer that the excerpts do not support"),
+               "unsupported: list of claims in the answer that the excerpts do not support\n"
+               "Saying that the videos or excerpts do not say something is declining to answer, not a claim: never list "
+               "it as unsupported, and it does not lower faithfulness. It can still be wrong or incomplete when the "
+               "expected answer shows that they did say."),
     ("human", "Excerpts:\n{excerpts}\n\nQuestion: {question}\n\nExpected answer: {expected}\n\nAnswer: {answer}")
 ])
 

@@ -153,3 +153,8 @@ def test_prices_come_from_airouters_list(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setattr(models, "_catalogue", lambda provider: listed)
     assert models.price("airouter:a/b") == (0.03, 0.13)
     assert models.price("airouter:c/d") is None and models.price("google_genai:a/b") is None
+
+
+def test_the_judge_is_told_that_declining_is_not_a_claim() -> None:
+    system = judge.judge_prompt.format_messages(excerpts="", question="", expected="", answer="")[0].content
+    assert "declining to answer, not a claim" in system
