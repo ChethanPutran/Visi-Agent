@@ -145,3 +145,23 @@ def test_a_frame_left_out_of_the_reply_is_asked_for_once_more(
 
     assert [sum(part.get("type") == "image_url" for part in call) for call in sent] == [2, 1]
     assert len(described) == 2 and described[0]["start"] < described[1]["start"]
+
+
+def test_what_was_read_is_kept_when_a_later_request_fails(
+        repo: VideoRepository, sent: list, clip: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo.catalogue.set_policy(VIDEO_A, VideoPolicy.FULL)
+    monkeypatch.setattr(vision, "FRAMES_PER_REQUEST", 1)
+    llm = llm_service.LLMService(repo, mock=False, gate=OutboundGate(repo.catalogue, 1))  # one call today
+
+    async def run() -> None:
+        first = await llm.describe_frames(VIDEO_A, clip)
+        assert [d["description"] for d in first] == ["A green van On screen: NORTHWIND", ""]
+        await repo.save_frames(VIDEO_A, first)
+
+        monkeypatch.setattr(sys.modules[__name__], "REPLY", '{"frame": 1, "visual": "A price board"}')
+        llm.gate.daily_limit = 5
+        again = await llm.describe_frames(VIDEO_A, clip)
+        assert [d["description"] for d in again] == ["A green van On screen: NORTHWIND", "A price board"]
+        assert len(sent) == 2 and sum(part.get("type") == "image_url" for part in sent[1]) == 1
+
+    asyncio.run(run())
