@@ -20,6 +20,7 @@ from src.shared.storage.repository import VideoRepository, ChatRepository
 from src.shared.contracts.video_metadata import VideoMetadata
 from src.services.video_processing.app.processors.vision.scenes import scenes
 from src.shared.logging.logger import get_logger
+from src.shared.storage.repository.video_repository import NothingSaid
 
 logger = get_logger(__name__)
 
@@ -222,6 +223,7 @@ class LLMService:
             return {"success": False, "error": "Select a video to ask about"}
         if reply := small_talk.reply_to(question):
             return {"success": True, "answer": reply}
+        await self._require_searchable(video_id)
 
         note = self._why_local(video_id)
         if note:
@@ -246,6 +248,20 @@ class LLMService:
         if response.get("error") and (note := self._why_local(video_id)):
             response = await self._answer_locally(video_id, question, note)
         return self._from_video(response, video_id)
+
+    async def _require_searchable(self, video_id: str) -> None:
+        """Say why a video cannot be asked about, rather than failing part way through."""
+        if not await self.video_repo.get_video_metadata(video_id):
+            raise UnknownVideo("Video not found")
+        if await self.video_repo.vector_store_exists(video_id):
+            return
+        transcript = await self.video_repo.get_transcript(video_id)
+        if transcript is None:
+            raise NothingToSearch("This video has not been processed yet. Process it and ask again.")
+        try:
+            await self.video_repo.index_transcript(video_id, transcript)
+        except NothingSaid:
+            raise NothingToSearch("Nothing was said, shown or heard in this video, so there is nothing to answer from.")
 
     @staticmethod
     def _from_video(response: Dict[str, Any], video_id: str) -> Dict[str, Any]:
