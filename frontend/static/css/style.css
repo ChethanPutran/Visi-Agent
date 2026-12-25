@@ -1033,3 +1033,6 @@ body {
 .face-results { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; }
 .face-card { display: flex; flex-direction: column; gap: 4px; max-width: 220px; font-size: 0.85rem; }
 .face-card img { width: 120px; height: 120px; object-fit: cover; }
+.seen-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+.seen-pair figure { margin: 0; font-size: 0.8rem; }
+.seen-pair img { width: 100%; }

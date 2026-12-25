@@ -1,4 +1,5 @@
 from fastapi import Request
+from src.services.entity_memory.app.service import EntityMemory
 from src.services.face_matching.app.service import FaceService
 from src.services.llm_service.app.llm_service import LLMService
 from src.services.video_ingestion.app.handlers.video_service import VideoService
@@ -16,6 +17,9 @@ def get_llm_service(request: Request) -> LLMService:
 
 def get_face_service(request: Request) -> FaceService:
     return request.app.state.face_service
+
+def get_memory_service(request: Request) -> EntityMemory:
+    return request.app.state.memory_service
 
 def get_evaluation_service(request: Request) -> EvaluationService:
     return request.app.state.evaluation_service

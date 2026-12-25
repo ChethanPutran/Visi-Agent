@@ -2,7 +2,7 @@
 
 Purpose: decide how consented people, places and objects are recognised without exposing them (R18, R19).
 
-Status: private face matching built (error rates not measured); entity memory is design
+Status: private face matching built (error rates not measured); entity memory built for places; objects are future work
 
 ## Private face matching (R18)
 
@@ -55,6 +55,20 @@ The system keeps a memory of entities across videos, so a user can ask “do we 
 2. Store each one’s embedding, name if known, video and timestamps.
 3. Compare the entity on screen with stored ones.
 4. Answer with evidence, showing both frames: likely match, not sure, or not seen.
+
+**As built (step 16), places only.** **Seen this place before?** under the Watch player, `src/services/entity_memory` and
+`/api/v1/memory`.
+
+- The picture on screen is compared with the first frame of each scene of the other videos, using image embeddings made
+  on this computer (DINOv2 small, Apache 2.0, downloaded once). Nothing is sent. Faces are painted black first.
+- A video’s scenes are embedded the first time a search needs them and kept in `data/entities/`; deleting or replacing
+  the video removes them.
+- The answer is likely match, not sure or not seen, with both frames. Plain pictures are not compared.
+- A name the user gives a place is used for later likely matches, and can be changed or removed.
+- The limits (0.90 likely, 0.75 not sure) come from the drawn test clips, not real footage.
+- **Future work:** recognising a single object (needs matching parts of frames, not whole ones), detecting entities
+  during processing, and merging or splitting entries. Named things are already found by searching what is said and
+  shown; people only through private face matching.
 
 | Entity | How to match | Reliability |
 | --- | --- | --- |
