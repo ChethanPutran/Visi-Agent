@@ -11,7 +11,7 @@ Deletion is fixed: it accepts only a complete video ID and matches it exactly, w
 | Area | Gap | Proposed action |
 | --- | --- | --- |
 | Deletion | Fixed; previously matched part of a file name | Done: requires a full ID and matches it exactly |
-| Access | No login; the `REQUIRE_AUTH` setting has no effect (ISS-0007) | Build it before exposing beyond one machine |
+| Access | No login and no rate limit; the API listens on `127.0.0.1` by default | Build it before exposing beyond one machine |
 | Uploads | Only the declared content type is checked | Verify the file and limit its size |
 | Privacy | Fixed; runtime files were tracked in git | Done: `data/` and `logs/` are ignored. Older copies are test videos and stay in the history (ISS-0006) |
 | Answer quality | Search is measured: the answer is among the excerpts for 38 of 42 questions (ISS-0038). On a computer voice, Whisper gets about 6% of words wrong. Written answers are not yet scored | Run `scripts/evaluate.py --gemini`; add questions about real videos |
