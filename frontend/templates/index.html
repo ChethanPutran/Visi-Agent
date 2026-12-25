@@ -49,6 +49,8 @@
             <table class="eval-table"><tbody id="evalJudge"></tbody></table>
             <h3>Latency and cost</h3>
             <table class="eval-table"><tbody id="evalCosts"></tbody></table>
+            <h3>Run history</h3>
+            <table class="eval-table"><tbody id="evalHistory"></tbody></table>
             <h3>Sample questions</h3>
             <div id="evalQuestions"></div>
         </section>
@@ -105,8 +107,13 @@
                 </div>
 
                 <div id="statusSection" class="card hidden">
-                    <h3><i class="fas fa-tasks"></i> Status</h3>
+                    <div class="status-tabs">
+                        <button id="statusTab" class="tab active" onclick="showStatusTab('status')">Status</button>
+                        <button id="historyTab" class="tab" onclick="showStatusTab('history')">History</button>
+                    </div>
+                    <p id="statusEmpty" class="empty-msg">Nothing is processing.</p>
                     <div id="statusList" class="status-list"></div>
+                    <div id="historyList" class="status-list hidden"></div>
                 </div>
             </aside>
 

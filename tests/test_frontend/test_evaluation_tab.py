@@ -15,25 +15,28 @@ PAGE = """<!DOCTYPE html><meta charset="utf-8">
 <select id="evalMode"><option value="search"></option><option value="answer"></option><option value="judge"></option></select>
 <button id="evalRunAll"></button><button id="evalStop"></button><span id="evalCalls"></span><span id="evalEstimate"></span><p id="evalMessage"></p>
 <table><tbody id="evalVideos"></tbody></table><table><tbody id="evalScore"></tbody></table><table><tbody id="evalRetrieval"></tbody></table>
-<table><tbody id="evalJudge"></tbody></table><table><tbody id="evalCosts"></tbody></table><div id="evalQuestions"></div>
+<table><tbody id="evalJudge"></tbody></table><table><tbody id="evalCosts"></tbody></table><table><tbody id="evalHistory"></tbody></table><div id="evalQuestions"></div>
 </div><pre id="result"></pre>
 <script>__APP_JS__</script><script>__EVALUATION_JS__</script>
 <script>
 window.onload = null;
 const attack = __ATTACK__;
-const overview = {results: {search: {1: {lines_found: 1, lines_needed: 1, seconds: 1, excerpts: [], answer: null,
+const overview = {history: [{started: "2026-01-02T03:04:05", mode: "judge", answer_model: "a:b", judge_model: "c:d",
+    reasoning: "", shared_videos: 1, videos: 4, asked: 2, total: 34, passed: 1, checked: 2, correctness: 0.5,
+    faithfulness: 1, hallucination_rate: 0, recall_at_5: null, mrr: 0.25, cost: null}], results: {search: {1: {lines_found: 1, lines_needed: 1, seconds: 1, excerpts: [], answer: null,
     verdict: null, search_ms: 5, calls: 0, tokens: 0, cost: 0}}}, calls_left: 7, judge_model: "ollama:small", answer_model: "airouter:q",
   answer_price: [1, 2], judge_price: null,
   videos: [{name: "a", video_id: "1", ready: true, policy: "text", words: 10, wrong: 1, chunks: 4, answer_lines: 2,
             split_lines: 1, missing_lines: 0}, {name: "b", ready: false}],
   questions: [{id: 0, kind: "one", question: "q0", expected: "e0"}, {id: 1, kind: "one", question: "q1", expected: "e1"}]};
-const asked = [], confirms = [];
+const asked = [], confirms = [], runs = [];
 let allow = false;
 window.confirm = text => { confirms.push(text); return allow; };
 window.fetch = async (url, options) => {
   if (!options) return {ok: true, json: async () => structuredClone(overview)};
   const body = JSON.parse(options.body);
   asked.push(`${body.mode} ${body.question_id}`);
+  runs.push(body.run_id);
   const answered = body.mode !== "search";
   const at = {1: {hit: body.question_id ? 0 : 1, recall: 1, precision: 1, ndcg: 1}};
   const judged = body.mode !== "judge" ? null : {faithfulness: body.question_id ? 0.5 : 1, answer_relevance: 1,
@@ -56,6 +59,7 @@ const read = () => ({
   showTab("evaluation");
   await loadEvaluation();
   const restored = read().badges;
+  const history = table("evalHistory");
   await runAllQuestions();
   const search = read();
   const mode = document.getElementById("evalMode");
@@ -72,7 +76,7 @@ const read = () => ({
   await runAllQuestions();
   setTimeout(async () => {
     const found = {
-      restored, search, refused, unpriced, guess, asked: asked.slice(0, 4), confirms: confirms.length, answer, judge: read(), attacked: window.attacked === true,
+      restored, history, runIds: [runs[0] === runs[1], Boolean(runs[0])], search, refused, unpriced, guess, asked: asked.slice(0, 4), confirms: confirms.length, answer, judge: read(), attacked: window.attacked === true,
       shown: document.querySelector(".eval-answer").textContent,
       videos: [...document.querySelectorAll("#evalVideos tr")].slice(1).map(r => r.cells[1].textContent),
       chatHidden: document.getElementById("chatView").classList.contains("hidden"),
@@ -149,3 +153,9 @@ def test_changing_a_model_drops_the_results_it_did_not_produce(shown: dict) -> N
 
 def test_saved_results_are_shown_without_running_again(shown: dict) -> None:
     assert shown["restored"] == ["", "found 1 of 1 lines"]
+
+
+def test_runs_are_listed_and_labelled(shown: dict) -> None:
+    assert shown["history"] == [["2026-01-02 03:04", "Judge", "a:b, judged by c:d", "1 of 4", "2 of 34", "1 of 2",
+                                 "0.50", "1.00", "0.00", "", "0.25", "unknown"]]
+    assert shown["runIds"] == [True, True]  # both questions of one "Run all" carry the same label

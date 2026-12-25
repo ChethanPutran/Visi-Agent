@@ -38,6 +38,8 @@ class EvaluationQuestion(BaseModel):
 class EvaluationRequest(BaseModel):
     question_id: int
     mode: EvaluationMode = EvaluationMode.SEARCH
+    # The same for every question of one "Run all", which puts them in the run history
+    run_id: Optional[str] = Field(None, max_length=40)
 
 
 class EvaluationExcerpt(BaseModel):
@@ -87,6 +89,28 @@ class EvaluationResult(BaseModel):
     judge_error: Optional[str] = None
 
 
+class EvaluationRun(BaseModel):
+    """One "Run all", summed up."""
+
+    started: str
+    mode: EvaluationMode
+    answer_model: str = ""  # empty for a search run
+    judge_model: str = ""
+    reasoning: str = ""  # levels that were set, empty for the models' defaults
+    shared_videos: int  # sample videos that were not Private, so could be sent
+    videos: int
+    asked: int
+    total: int
+    passed: int
+    checked: int  # results that could pass or fail
+    correctness: Optional[float] = None
+    faithfulness: Optional[float] = None
+    hallucination_rate: Optional[float] = None
+    recall_at_5: Optional[float] = None
+    mrr: Optional[float] = None
+    cost: Optional[float] = None  # None if that of any call is not known
+
+
 class EvaluationOverview(BaseModel):
     videos: List[EvaluationVideo]
     questions: List[EvaluationQuestion]
@@ -100,3 +124,4 @@ class EvaluationOverview(BaseModel):
     judge_price: Optional[Tuple[float, float]] = None
     # The saved results that the current models produced, by mode and then question ID
     results: Dict[EvaluationMode, Dict[int, EvaluationResult]] = {}
+    history: List[EvaluationRun] = []  # newest first

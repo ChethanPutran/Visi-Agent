@@ -24,7 +24,7 @@ async def overview(service: EvaluationService = Depends(get_evaluation_service))
 async def run(request: EvaluationRequest, service: EvaluationService = Depends(get_evaluation_service)):
     """Run one sample question"""
     try:
-        return await service.run(request.question_id, request.mode)
+        return await service.run(request.question_id, request.mode, request.run_id)
     except NoEvaluationSet as e:
         raise HTTPException(status_code=404, detail=str(e))
     except NothingToSearch as e:

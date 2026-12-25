@@ -177,12 +177,18 @@ async function restoreState() {
 function renderStatus(data) {
     if (!data) return;
 
-    const container = document.getElementById("statusList");
-    const statusSection = document.getElementById("statusSection");
-    statusSection.classList.remove("hidden");
+    // Status holds what is being processed or waiting, History what has finished
+    const active = data.status === "processing" || data.current_stage === "queued";
+    const finished = !active && ["processed", "failed"].includes(data.status);
 
     // 1. Try to find the existing card for this specific video
     let card = document.querySelector(`[data-video-id="${data.video_id}"]`);
+
+    if (!active && !finished) { // not started yet, so there is nothing to show
+        card?.remove();
+        return showStatusCounts();
+    }
+    document.getElementById("statusSection").classList.remove("hidden");
 
     // 2. If it doesn't exist, create the initial shell
     if (!card) {
@@ -215,7 +221,6 @@ function renderStatus(data) {
                 <div class="meta-item"><span>ID: ${data.video_id.slice(0, 8)}...</span></div>
             </div>
         `;
-        container.appendChild(card);
     }
 
     // 3. Update only the parts that change (The "Patch")
@@ -250,6 +255,38 @@ function renderStatus(data) {
     } else {
         errorDiv.classList.add('hidden');
     }
+
+    const list = document.getElementById(finished ? "historyList" : "statusList");
+    // The one being processed comes before those waiting; otherwise the latest is first
+    card.dataset.order = `${data.status === "processing" ? 1 : 0} ${data.updated_at}`;
+    placeCard(card, list || document.getElementById("statusList"));
+    showStatusCounts();
+}
+
+/** Puts the card in its place, moving it only if it is not already there, so that it does not flicker. */
+function placeCard(card, list) {
+    const next = [...list.children].find(other => other !== card && other.dataset.order < card.dataset.order) || null;
+    if (card.parentElement !== list || card.nextElementSibling !== next) list.insertBefore(card, next);
+}
+
+function showStatusTab(name) {
+    for (const [tab, list] of [["status", "statusList"], ["history", "historyList"]]) {
+        document.getElementById(`${tab}Tab`).classList.toggle("active", tab === name);
+        document.getElementById(list).classList.toggle("hidden", tab !== name);
+    }
+    showStatusCounts();
+}
+
+function showStatusCounts() {
+    const history = document.getElementById("historyList");
+    if (!history) return;
+    const running = document.getElementById("statusList").children.length;
+    document.getElementById("statusTab").textContent = `Status (${running})`;
+    document.getElementById("historyTab").textContent = `History (${history.children.length})`;
+    const empty = document.getElementById("statusEmpty");
+    const onStatus = history.classList.contains("hidden");
+    empty.textContent = onStatus ? "Nothing is processing." : "Nothing has been processed yet.";
+    empty.classList.toggle("hidden", Boolean(onStatus ? running : history.children.length));
 }
 
 async function listVideos() {
@@ -286,7 +323,6 @@ async function deleteVideo(id, event) {
                 
                 // Hide the Action/Info cards
                 document.getElementById("videoInfo").classList.add("hidden");
-                document.getElementById("statusSection").classList.add("hidden");
                 
                 // 1. Hide the Result Sections
                 document.getElementById("transcriptSection").classList.add("hidden");
@@ -310,6 +346,7 @@ async function deleteVideo(id, event) {
             }
 
             document.querySelector(`[data-video-id="${id}"]`)?.remove();
+            showStatusCounts();
             await listVideos();
         } else {
             const error = await res.json();
@@ -340,7 +377,7 @@ function renderLibrary() {
         div.innerHTML = `
             <div class="video-item-content">
                 <input type="checkbox" class="video-check" title="Select for processing">
-                <i class="fas fa-video"></i>
+                <span class="list-thumb-placeholder"><i class="fas fa-video"></i></span>
                 <div class="video-text">
                     <span class="video-name"></span>
                     <small class="status-tag"></small>
@@ -355,6 +392,14 @@ function renderLibrary() {
         const tag = div.querySelector(".status-tag");
         tag.textContent = v.status;
         tag.classList.add(statusClass);
+        if (v.thumbnail_path) {
+            const image = document.createElement("img");
+            image.className = "list-thumb";
+            image.alt = "";
+            // The icon stays until the picture has loaded, so a missing file leaves the icon
+            image.onload = () => div.querySelector(".list-thumb-placeholder")?.replaceWith(image);
+            image.src = `${API_BASE.replace("/api/v1", "")}/static/thumbnails/${encodeURIComponent(v.id)}.jpg`;
+        }
         div.querySelector(".btn-delete").onclick = event => deleteVideo(v.id, event);
         const check = div.querySelector(".video-check");
         check.checked = CHECKED.has(v.id);

@@ -16,7 +16,8 @@ from src.services.llm_service.app.judge import judge_name
 from src.services.llm_service.app.llm_service import LLMService
 from src.services.llm_service.app.models import ModelUnavailable, answer_model_name, reasoning_level
 from src.services.query_services.app.contracts.evaluation_schemas import (
-    EvaluationExcerpt, EvaluationMode, EvaluationOverview, EvaluationQuestion, EvaluationResult, EvaluationVideo,
+    EvaluationExcerpt, EvaluationMode, EvaluationOverview, EvaluationQuestion, EvaluationResult, EvaluationRun,
+    EvaluationVideo,
     JudgeScores, RetrievalMetrics, Verdict)
 from src.services.query_services.app.domain.grading import is_correct, word_errors, words
 from src.services.query_services.app.domain.metrics import covers, retrieval_metrics, transcript_checks
@@ -27,6 +28,7 @@ from src.shared.storage.repository.video_repository import VideoRepository
 TRUTH = "test_videos/multi/truth.json"
 # Holds answers and excerpts of the sample videos, which are invented. data/ is not committed.
 RESULTS = "evaluation/results.json"
+HISTORY = "evaluation/history.json"  # every "Run all", so that runs can be compared
 logger = get_logger(__name__)
 _writing = asyncio.Lock()
 
@@ -53,13 +55,15 @@ class EvaluationService:
         truth = await self._truth()
         prices = await self.llm_service.prices()
         results: Dict[str, Dict[int, Any]] = {}
-        for record in await self._saved():
+        for record in await self._read(RESULTS):
             number = record["question_id"]
             # The question is compared too, in case the sample set has been written again since
             if (number < len(truth["questions"]) and record["question"] == truth["questions"][number]["question"]
                     and record["made_by"] == _made_by(record["mode"])):
                 results.setdefault(record["mode"], {})[number] = record["result"]
+        history = [self._summary(run) for run in reversed(await self._read(HISTORY))]
         return EvaluationOverview(
+            history=history,
             results=results,
             videos=await self._library(truth),
             questions=[EvaluationQuestion(id=number, kind=q["kind"], question=q["question"], expected=q["answer"])
@@ -68,13 +72,14 @@ class EvaluationService:
             answer_reasoning=reasoning_level("answer"), judge_reasoning=reasoning_level("judge"),
             answer_price=prices["answer"], judge_price=prices["judge"])
 
-    async def run(self, question_id: int, mode: EvaluationMode) -> EvaluationResult:
+    async def run(self, question_id: int, mode: EvaluationMode, run_id: Optional[str] = None) -> EvaluationResult:
         truth = await self._truth()
         if not 0 <= question_id < len(truth["questions"]):
             raise NoEvaluationSet(f"There is no question {question_id}")
         question = truth["questions"][question_id]
         # Only the sample videos are asked, so that the rest of the library cannot change the score
-        ready = {video.video_id: video.name for video in await self._library(truth) if video.ready}
+        library = await self._library(truth)
+        ready = {video.video_id: video.name for video in library if video.ready}
 
         started = time.perf_counter()
         ranked = await self.llm_service.rank_videos(question["question"], list(ready))
@@ -129,17 +134,64 @@ class EvaluationService:
             excerpts=[EvaluationExcerpt(video=ready[e["video_id"]], start=e["start"], end=e["end"], text=e["text"])
                       for e in found])
         await self._save(question_id, question["question"], mode, result)
+        if run_id:
+            await self._log_run(run_id, mode, truth, library, question_id, result)
         return result
 
-    async def _saved(self) -> List[Dict[str, Any]]:
-        if not await self.storage.file_exists(RESULTS):
+    async def _read(self, path: str) -> List[Dict[str, Any]]:
+        if not await self.storage.file_exists(path):
             return []
         try:
-            with await self.storage.get_file(RESULTS) as file:
+            with await self.storage.get_file(path) as file:
                 return json.loads(file.read())
         except json.JSONDecodeError:
-            logger.error(f"{RESULTS} is damaged, so no saved results are shown")
+            logger.error(f"{path} is damaged, so what it holds is not shown")
             return []
+
+    async def _write(self, path: str, records: List[Dict[str, Any]]) -> None:
+        await self.storage.save_file(BytesIO(json.dumps(records, indent=1).encode()), path)
+
+    async def _log_run(self, run_id: str, mode: EvaluationMode, truth: Dict[str, Any], library: List[EvaluationVideo],
+                       number: int, result: EvaluationResult) -> None:
+        """Add a result to its run. Unlike the latest results, nothing here is ever replaced by a later run."""
+        async with _writing:
+            runs = await self._read(HISTORY)
+            run = next((r for r in runs if r["id"] == run_id), None)
+            if run is None:
+                run = {"id": run_id, "started": datetime.now().isoformat(timespec="seconds"), "mode": mode.value,
+                       "made_by": _made_by(mode), "total": len(truth["questions"]), "videos": len(library),
+                       "shared_videos": sum(v.ready and v.policy != "private" for v in library), "results": {}}
+                runs.append(run)
+            run["results"][str(number)] = result.model_dump(mode="json")
+            await self._write(HISTORY, runs)
+
+    @staticmethod
+    def _summary(run: Dict[str, Any]) -> EvaluationRun:
+        results, made_by = list(run["results"].values()), run["made_by"]
+        search = run["mode"] == EvaluationMode.SEARCH.value
+        # As the tab grades a single result
+        passed = [r["lines_found"] == r["lines_needed"] if search else r["verdict"] == Verdict.CORRECT.value
+                  for r in results if (r["lines_needed"] if search else r["verdict"])]
+        judged = [r["judge"] for r in results if r["judge"]]
+        ranked = [r["metrics"] for r in results if r["metrics"]]
+        called = [r for r in results if r["calls"]]
+
+        def mean(values: List[float]) -> Optional[float]:
+            return sum(values) / len(values) if values else None
+
+        return EvaluationRun(
+            started=run["started"], mode=run["mode"], answer_model=made_by.get("answer_model", ""),
+            judge_model=made_by.get("judge_model", ""),
+            reasoning=", ".join(f"{key.split('_')[0]} {value}" for key, value in made_by.items()
+                                if key.endswith("_reasoning") and value),
+            shared_videos=run["shared_videos"], videos=run["videos"], asked=len(results), total=run["total"],
+            passed=sum(passed), checked=len(passed),
+            correctness=mean([j["correctness"] for j in judged]),
+            faithfulness=mean([j["faithfulness"] for j in judged]),
+            hallucination_rate=mean([float(bool(j["unsupported"])) for j in judged]),
+            recall_at_5=mean([m["at"]["5"]["recall"] for m in ranked]),
+            mrr=mean([m["reciprocal_rank"] for m in ranked]),
+            cost=None if any(r["cost"] is None for r in called) else sum(r["cost"] for r in called))
 
     async def _save(self, number: int, question: str, mode: EvaluationMode, result: EvaluationResult) -> None:
         """Keep the latest result of each question for each mode and set of models."""
@@ -147,14 +199,14 @@ class EvaluationService:
                   "at": datetime.now().isoformat(timespec="seconds"), "result": result.model_dump(mode="json")}
         same = ("question_id", "question", "mode", "made_by")
         async with _writing:
-            records = await self._saved()
+            records = await self._read(RESULTS)
             old = next((r for r in records if all(r[key] == record[key] for key in same)), None)
             # A run that reached no model (private video, limit used up) must not replace one that did
             if old and ((mode != EvaluationMode.SEARCH and not result.calls)
                         or (old["result"]["judge"] and not result.judge)):
                 return
             records = [r for r in records if r is not old] + [record]
-            await self.storage.save_file(BytesIO(json.dumps(records, indent=1).encode()), RESULTS)
+            await self._write(RESULTS, records)
 
     @staticmethod
     def _cost(used: List[Tuple[str, int, int]], prices: Dict[str, Optional[Tuple[float, float]]]) -> Optional[float]:
