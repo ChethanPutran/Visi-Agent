@@ -79,9 +79,9 @@ class VideoProcessingStatus(BaseModel):
     calls: Optional[List[ModelCall]] = Field(
         None, description="Model calls of this run; None if it ran before they were recorded")
     created_at: datetime = Field(
-        default_factory=datetime.utcnow, description="Status timestamp")
+        default_factory=datetime.now, description="Status timestamp")
     updated_at: datetime = Field(
-        default_factory=datetime.utcnow, description="Last update timestamp")
+        default_factory=datetime.now, description="Last update timestamp")
 
     model_config = ConfigDict(from_attributes=True)
 

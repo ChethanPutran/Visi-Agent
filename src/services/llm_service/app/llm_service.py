@@ -351,7 +351,7 @@ class LLMService:
                     answer: str) -> Tuple[str, Usage]:
         """The judge model's grading of an answer, through the gate. Returns what it wrote and the tokens used."""
         video_ids = list(dict.fromkeys(e["video_id"] for e in excerpts))
-        text = "\n---\n".join(f"[{e['start']}s-{e['end']}s] {e['text']}" for e in excerpts)
+        text = "\n---\n".join(f"[{round(e['start'], 2)}s-{round(e['end'], 2)}s] {e['text']}" for e in excerpts)
         model = judging.judge_model([self.gate.handler])
         with self.gate.sending(video_ids, "evaluation question, excerpts and answer") as usage:
             written = await judging.grade(model, question, expected, text, answer)
@@ -390,7 +390,7 @@ class LLMService:
 
     @staticmethod
     def _labelled(found: List[Dict[str, Any]], names: Dict[str, str]) -> str:
-        return "\n---\n".join(f"[{names[e['video_id']]}, {e['start']}s-{e['end']}s] {e['text']}" for e in found)
+        return "\n---\n".join(f"[{names[e['video_id']]}, {round(e['start'], 2)}s-{round(e['end'], 2)}s] {e['text']}" for e in found)
 
     @staticmethod
     def _chat_only(reply: str, from_model: bool) -> Dict[str, Any]:
