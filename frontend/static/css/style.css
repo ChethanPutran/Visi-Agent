@@ -1030,3 +1030,6 @@ body {
     #chatView select, #chatView input { max-width: 100%; }
     #settingsView, #evaluationView { overflow-x: auto; }
 }
+.face-results { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; }
+.face-card { display: flex; flex-direction: column; gap: 4px; max-width: 220px; font-size: 0.85rem; }
+.face-card img { width: 120px; height: 120px; object-fit: cover; }

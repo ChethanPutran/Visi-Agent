@@ -5,6 +5,7 @@ dependencies = [
     "aiofiles",
     "boto3",
     "faiss-cpu",
+    "cryptography",
     "fastapi",
     "Flask",
     "jinja2",

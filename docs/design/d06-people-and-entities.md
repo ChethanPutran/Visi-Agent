@@ -2,7 +2,7 @@
 
 Purpose: decide how consented people, places and objects are recognised without exposing them (R18, R19).
 
-Status: design, nothing built yet
+Status: private face matching built (error rates not measured); entity memory is design
 
 ## Private face matching (R18)
 
@@ -19,6 +19,20 @@ The video itself must also stay local. Matching runs only on videos with the Pri
 3. Compare with the index using a threshold tested on your own footage.
 4. Return **likely match**, **no confident match** or **can’t tell**.
 5. Require a person to confirm before acting on a match.
+
+**As built (step 15).** The **People** tab, `src/services/face_matching` and `/api/v1/people`.
+
+- Faces are found with YuNet and compared with SFace (both free for commercial use), loaded only from this computer.
+  Download them once with `scripts/download_face_models.py`.
+- Profiles and embeddings are in `data/people/people.bin`, encrypted with a key made from a passphrase that is sent with
+  each request and never saved. A forgotten passphrase loses the database.
+- The API has no accounts, so it takes face requests only from this computer and only with the passphrase.
+- A video set to Full is refused. One frame every two seconds is looked at, at most 60, and faces that look alike are
+  grouped. Results are not saved; `data/people/audit.log` records actions with profile and video IDs, no names.
+- Consent is a box the person enrolling ticks. The program cannot check it, and the law on face data, such as India’s
+  DPDP Act, is the owner’s to meet.
+- **Error rates are not measured.** The threshold is the model authors’. It has only been tried on drawn faces. Run
+  `scripts/measure_faces.py` on pictures of people who have consented before relying on it.
 
 | Tool | Note |
 | --- | --- |

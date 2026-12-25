@@ -23,12 +23,15 @@ from src.services.video_ingestion.app.handlers.video_service import VideoService
 from src.services.llm_service.app.llm_service import LLMService
 from src.services.video_processing.app.processors.video_pipeline import VideoPipeline
 from src.shared.storage.repository.chat_repository import ChatRepository
+from src.services.face_matching.app.service import FaceService
+from src.services.face_matching.app.store import FaceStore
 from src.services.api_gateway.app.routes import (
     video_routes,
     query_routes,
     health_routes,
     evaluation_routes,
     settings_routes,
+    people_routes,
 )
 
 logger = get_logger(__name__)
@@ -73,6 +76,7 @@ async def lifespan(app: FastAPI):
     app.state.cache_service = cache_service.provider
     app.state.query_service = query_service
     app.state.evaluation_service = EvaluationService(llm_service, video_repo, storage_service.provider)
+    app.state.face_service = FaceService(FaceStore(Path(settings.STORAGE_PATH) / "people"))
     app.state.video_service = video_service
 
     await app.state.query_service.initialize()
@@ -143,6 +147,8 @@ def create_app() -> FastAPI:
                        prefix="/api/v1/evaluation", tags=["evaluation"])
     app.include_router(settings_routes.router,
                        prefix="/api/v1/settings", tags=["settings"])
+    app.include_router(people_routes.router,
+                       prefix="/api/v1/people", tags=["people"])
 
     return app
 
