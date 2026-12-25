@@ -1,4 +1,6 @@
+import asyncio
 import base64
+from collections import defaultdict
 from datetime import datetime
 from typing import Dict, Any, List
 
@@ -15,6 +17,8 @@ class QueryService:
         # Initialize any required resources, e.g., database connections
         self.llm_service = llm_service
         self.repository = repository
+        # One writer of a chat at a time, so that answers arriving together are all kept
+        self._writing: Dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
     async def initialize(self):
         """Initialize any resources if needed"""
@@ -71,10 +75,8 @@ class QueryService:
         result["confidence"] = result.get("confidence", 0.0)
         result["sources"] = result.get("sources", [])
 
-        messages.append(self._reply(result["answer"], result["sources"]))
-        
-        await self.repository.save_chat_history(video_id, messages)
-         
+        await self._save_exchange(video_id, question, self._reply(result["answer"], result["sources"]))
+
         return result
     
     async def _require_video(self, video_id: str) -> None:
@@ -132,10 +134,12 @@ class QueryService:
         return result
 
     async def _save_exchange(self, video_id: str, question: str, reply: dict) -> None:
-        history = await self.repository.get_chat_history(video_id) or [
-            {"role": "system", "content": "You are an assistant that answers questions in 1-2 sentences."}]
-        history += [{"role": "user", "content": question}, reply]
-        await self.repository.save_chat_history(video_id, history)
+        async with self._writing[video_id]:
+            # Read again here: other answers may have been saved while this one was being made
+            history = await self.repository.get_chat_history(video_id) or [
+                {"role": "system", "content": "You are an assistant that answers questions in 1-2 sentences."}]
+            history += [{"role": "user", "content": question}, reply]
+            await self.repository.save_chat_history(video_id, history)
 
     async def get_chat_history(self,
                            video_id: str):

@@ -34,10 +34,12 @@ async function selectVideo(id) {
     try {
         const res = await fetch(`${API_BASE}/videos/${id}/status`);
         const data = await res.json();
+        if (id !== VIDEO_ID) return; // another video was chosen while waiting
         renderStatus(data);
         updateButtons(data.current_stage === "queued" ? "queued" : data.status);
     } catch (e) {
         console.log("No status yet.");
+        if (id !== VIDEO_ID) return;
         updateButtons("uploaded"); 
     }
 
@@ -58,6 +60,7 @@ async function loadChatHistory(videoId) {
     try {
         const response = await fetch(`${API_BASE}/query/history/${videoId}`);
         const data = await response.json();
+        if (videoId !== VIDEO_ID) return; // another chat is open now
 
         // Clear the "Loading" message
         container.innerHTML = "";
@@ -87,6 +90,7 @@ async function loadChatHistory(videoId) {
         }
     } catch (error) {
         console.error("Failed to fetch chat history:", error);
+        if (videoId !== VIDEO_ID) return;
         container.innerHTML = '<div class="empty-state"><p>Could not load chat history.</p></div>';
     }
 }
@@ -920,16 +924,20 @@ function resetChat() {
 // --- Results Fetchers ---
 
 async function fetchTranscript() {
-    const res = await fetch(`${API_BASE}/videos/${VIDEO_ID}/transcript`);
+    const id = VIDEO_ID;
+    const res = await fetch(`${API_BASE}/videos/${id}/transcript`);
     const data = await res.json();
+    if (id !== VIDEO_ID) return;
     document.getElementById("transcriptSection").classList.remove("hidden");
     document.getElementById("transcriptOutput").textContent =
         res.ok ? data : data.detail || "Could not load the transcript";
 }
 
 async function fetchSummary() {
-    const res = await fetch(`${API_BASE}/videos/${VIDEO_ID}/summary`);
+    const id = VIDEO_ID;
+    const res = await fetch(`${API_BASE}/videos/${id}/summary`);
     const data = await res.json();
+    if (id !== VIDEO_ID) return;
     document.getElementById("summarySection").classList.remove("hidden");
     const output = document.getElementById("summaryOutput");
     if (res.ok) {

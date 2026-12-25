@@ -76,6 +76,7 @@ class LLMService:
         self._default_limit = self.gate.daily_limit  # used until a limit is set in the page
         self.sessions: Dict[str, VideoSession] = {}
         self.agent_pool: Dict[str, VideoAnalyticsAgent] = {}
+        self._saving = asyncio.Lock()
         self._initialized = True
         if mock:
             logger.warning("LLM_MOCK is on: summaries and answers quote the transcript, no model is called")
@@ -545,7 +546,9 @@ class LLMService:
         with self.gate.sending(video_id, "one video frame and the speech around it", full=True):
             content = await recreate.ask(model, frame[1], speech)
         result = {"content": content, "at": frame[0]}
-        await self.video_repo.save_recreations(video_id, {**saved, key: result})
+        async with self._saving:  # other parts may have been saved while this one was being made
+            saved = await self.video_repo.get_recreations(video_id)
+            await self.video_repo.save_recreations(video_id, {**saved, key: result})
         return result
 
     def reads_frames(self, video_id: str) -> bool:
