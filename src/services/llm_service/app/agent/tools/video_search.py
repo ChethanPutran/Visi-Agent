@@ -9,6 +9,14 @@ EXCERPTS_ACROSS = 30  # the same, shared between all the videos of a multi-video
 EVERY = 10_000  # more than any video has entries
 
 
+def _once(ranked: List[Any], match: Callable[[Any], Any]) -> List[Any]:
+    """Each entry's first and best match: a scene is indexed both by its description and by the text in it."""
+    seen: Dict[int, Any] = {}
+    for entry in ranked:
+        seen.setdefault(match(entry).metadata["lines"][0][0], entry)
+    return list(seen.values())
+
+
 def _with_each_kind(ranked: List[Any], k: int, match: Callable[[Any], Any]) -> List[Any]:
     """The k best, and the best sound and frame description if none is among them, so that speech does not crowd
     them out.
@@ -30,8 +38,8 @@ class VideoSearchTool:
         """The best-matching parts of the transcript, best first. Matches that share or touch lines are joined, unless
         each line is wanted with its own time.
         """
-        return self._join(_with_each_kind(self.vector_store.similarity_search(query, k=EVERY), k, lambda match: match),
-                          each_line)
+        ranked = _once(self.vector_store.similarity_search(query, k=EVERY), lambda match: match)
+        return self._join(_with_each_kind(ranked, k, lambda match: match), each_line)
 
     @staticmethod
     def _join(results: List[Any], each_line: bool = False) -> List[Dict[str, Any]]:
@@ -78,11 +86,20 @@ def rank_across(stores: Dict[str, VectorStore], query: str, k: int) -> List[Tupl
     return [(video_id, match) for _, video_id, match in sorted(found, key=lambda entry: entry[0])[:k]]
 
 
+def _once_across(ranked: List[Tuple[str, Any]]) -> List[Tuple[str, Any]]:
+    """_once for (video ID, match) pairs, where line numbers repeat between videos."""
+    seen: Dict[tuple, Tuple[str, Any]] = {}
+    for video_id, match in ranked:
+        seen.setdefault((video_id, match.metadata["lines"][0][0]), (video_id, match))
+    return list(seen.values())
+
+
 def search_across(stores: Dict[str, VectorStore], query: str, k: int = EXCERPTS_ACROSS,
                   each_line: bool = False) -> List[Dict[str, Any]]:
     """The best matches over several videos, each with its `video_id`. The video with the best match comes first."""
     matches: Dict[str, List[Any]] = {}
-    for video_id, match in _with_each_kind(rank_across(stores, query, EVERY), k, lambda found: found[1]):
+    for video_id, match in _with_each_kind(
+            _once_across(rank_across(stores, query, EVERY)), k, lambda found: found[1]):
         matches.setdefault(video_id, []).append(match)
     return [{"video_id": video_id, **excerpt}
             for video_id, of_video in matches.items() for excerpt in VideoSearchTool._join(of_video, each_line)]
