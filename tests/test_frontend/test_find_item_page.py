@@ -38,10 +38,12 @@ const before = {disabled: send.disabled, requests: requests.length};
 stage.onpointerdown(at(300, 150));  // dragged up and to the left, past the edge
 stage.onpointermove(at(100, 50));
 stage.onpointerup(at(100, -40));
-send.onclick().then(() => {
+send.onclick().then(async () => {
+  const previewed = requests.map(r => r.url);
+  await [...document.querySelectorAll("#detailsBody button")].at(-1).onclick();
   const link = document.querySelector("#detailsBody a");
   document.getElementById("result").textContent = JSON.stringify({
-    before, requests, href: link.href, rel: link.rel,
+    before, previewed, requests, href: link.href, rel: link.rel,
     injected: document.querySelectorAll("#detailsBody p img").length,
     text: document.querySelector("#detailsBody").textContent,
   });
@@ -65,9 +67,11 @@ def shown(tmp_path_factory: pytest.TempPathFactory) -> dict:
     return json.loads(unescape(dom.split('<pre id="result">')[1].split("</pre>")[0]))
 
 
-def test_nothing_is_sent_until_a_box_is_drawn_and_confirmed(shown: dict) -> None:
+def test_nothing_is_sent_until_the_picture_has_been_seen_and_confirmed(shown: dict) -> None:
     assert shown["before"] == {"disabled": True, "requests": 0}
-    [request] = shown["requests"]
+    [preview] = shown["previewed"]
+    assert preview.endswith("/query/find-item/preview")
+    _, request = shown["requests"]
     assert request["url"].endswith("/query/find-item")
     assert request["body"]["video_id"] == "video-2" and request["body"]["at"] == 42.5
     assert request["body"]["box"] == pytest.approx({"x": 0.25, "y": 0.0, "width": 0.5, "height": 0.75}, abs=0.01)

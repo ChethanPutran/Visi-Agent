@@ -102,8 +102,14 @@ class QueryService:
 
     async def find_item(self, video_id: str, at: float, box: dict) -> dict:
         found = await self.llm_service.find_item(video_id, at, box)
-        data = base64.b64encode(found["picture"]).decode("ascii")
-        return {**found, "picture": f"data:image/jpeg;base64,{data}"}
+        return {**found, "picture": self._data_url(found["picture"])}
+
+    async def preview_item(self, video_id: str, at: float, box: dict) -> dict:
+        return {"picture": self._data_url(await self.llm_service.item_crop(video_id, at, box))}
+
+    @staticmethod
+    def _data_url(jpeg: bytes) -> str:
+        return f"data:image/jpeg;base64,{base64.b64encode(jpeg).decode('ascii')}"
 
     async def recreate(self, source: dict, video_id: str | None) -> dict:
         result = await self.llm_service.recreate(source["video_id"], source["start"], source["end"])

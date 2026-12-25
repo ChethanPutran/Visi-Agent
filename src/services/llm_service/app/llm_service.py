@@ -457,13 +457,25 @@ class LLMService:
             answer = await second_look.ask(model, question, frames, names, " ".join(speech).strip())
         return {"answer": answer, "sources": [part for part in parts if part["video_id"] in sent]}
 
-    async def find_item(self, video_id: str, at: float, box: Dict[str, float]) -> Dict[str, Any]:
-        """Describe the boxed part of one frame, and link to searches for it. Only a Full video sends it."""
+    async def item_crop(self, video_id: str, at: float, box: Dict[str, float]) -> bytes:
+        """What would be sent to find the boxed item: that part of the frame, with faces covered. Sends nothing."""
         metadata = await self.video_repo.get_video_metadata(video_id)
         if metadata is None:
             raise UnknownVideo(f"There is no video {video_id}. Refresh the library and try again.")
         if not self.gate.allows_frames(video_id):
             raise CannotLook("Only videos set to Full send frames. Change the video's setting and try again.")
+        try:
+            frame = await asyncio.to_thread(frame_at, metadata.storage_path, at, finding.FRAME_WIDTH)
+        except RuntimeError:
+            raise CannotLook("There is no picture at that time.")
+        try:
+            return await asyncio.to_thread(finding.crop, frame, box)
+        except finding.NothingToSend as e:
+            raise CannotLook(str(e))
+
+    async def find_item(self, video_id: str, at: float, box: Dict[str, float]) -> Dict[str, Any]:
+        """Describe the boxed part of one frame, and link to searches for it. Only a Full video sends it."""
+        picture = await self.item_crop(video_id, at, box)
         if self._mock:
             raise CannotLook("Mock mode is on, so no model can look at the frames.")
         if not vision_model_name():
@@ -471,14 +483,6 @@ class LLMService:
         if self.gate.remaining() == 0:
             raise CannotLook(f"Daily limit of {self.gate.daily_limit} model calls reached, so nothing was sent.")
 
-        try:
-            frame = await asyncio.to_thread(frame_at, metadata.storage_path, at, finding.FRAME_WIDTH)
-        except RuntimeError:
-            raise CannotLook("There is no picture at that time.")
-        try:
-            picture = await asyncio.to_thread(finding.crop, frame, box)
-        except finding.NothingToSend as e:
-            raise CannotLook(str(e))
         model = chat_model(vision_model_name(), [self.gate.handler], reasoning=models.reasoning_level("vision"))
         with self.gate.sending(video_id, "a part of one video frame", full=True):
             item = await finding.describe(model, picture)

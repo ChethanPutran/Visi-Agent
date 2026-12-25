@@ -73,6 +73,15 @@ def test_nothing_is_sent_unless_the_video_is_full(shop: tuple, policy: VideoPoli
     assert refused.status_code == 409 and "Full" in refused.json()["detail"] and calls == []
 
 
+def test_the_picture_can_be_seen_before_anything_is_sent(shop: tuple) -> None:
+    api, service, _, calls = shop
+
+    shown = api.post("/find-item/preview", json={"video_id": BREAD, "at": 2, "box": HALF}).json()
+
+    assert calls == [] and service.llm_service.gate.remaining() == 5
+    assert shown["picture"] == find(api).json()["picture"]
+
+
 def test_a_box_of_mostly_face_is_not_sent(shop: tuple) -> None:
     api, _, _, calls = shop
 
