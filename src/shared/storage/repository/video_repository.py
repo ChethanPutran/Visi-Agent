@@ -251,6 +251,14 @@ class VideoRepository:
         content = BytesIO(json.dumps(frames_data, indent=2).encode('utf-8'))
         return await self.storage.save_file(content, frames_path)
 
+    async def get_recreations(self, video_id: str) -> Dict[str, Any]:
+        """What was rebuilt from frames of this video, kept so that asking again costs nothing."""
+        saved = await self._read_text(f"recreations/{video_id}.json")
+        return json.loads(saved) if saved else {}
+
+    async def save_recreations(self, video_id: str, recreations: Dict[str, Any]) -> None:
+        await self._write_json(f"recreations/{video_id}.json", recreations)
+
     async def get_frames_data(self, video_id: str) -> Optional[Dict[str, Any]]:
         """Get frames data for a video"""
         frames_path = f"frames/{video_id}.json"
@@ -359,6 +367,7 @@ class VideoRepository:
 
         for file_path in [f"transcripts/{new.id}.{ext}" for ext in ("json", "txt", "srt")] + [
                 f"summaries/{new.id}.txt", f"frames/{new.id}.json", f"sounds/{new.id}.json",
+                f"recreations/{new.id}.json",
                 f"chat/{new.id}/history.json"]:
             if await self.storage.file_exists(file_path):
                 await self.storage.delete_file(file_path)
@@ -397,6 +406,7 @@ class VideoRepository:
             f"summaries/{video_id}.txt",
             f"frames/{video_id}.json",
             f"sounds/{video_id}.json",
+            f"recreations/{video_id}.json",
             f"status/{video_id}.json",
             f"chat/{video_id}/history.json",
         ]

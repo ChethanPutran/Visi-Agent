@@ -10,6 +10,8 @@ from src.services.query_services.app.contracts.query_schemas import (
     MultiVideoQueryRequest,
     LookRequest,
     LookResponse,
+    RecreateRequest,
+    RecreateResponse,
     MultiVideoQueryResponse,
 )
 from src.services.llm_service.app.llm_service import CannotLook, NothingToSearch, UnknownVideo
@@ -54,6 +56,24 @@ async def look_at_frames(
         # The kind only: a provider's message can quote what was sent
         logger.error(f"Could not look at the frames: {type(e).__name__}")
         raise HTTPException(status_code=502, detail=f"The model could not look at the frames ({type(e).__name__})")
+
+
+@router.post("/recreate", response_model=RecreateResponse)
+async def recreate_visual(
+    request: RecreateRequest,
+    query_service: QueryService = Depends(get_query_service)
+):
+    """Rebuild a table, diagram, code or equation from a frame of one part. One model call, then saved."""
+    try:
+        return await query_service.recreate(request.source.model_dump(), request.video_id)
+    except UnknownVideo as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except CannotLook as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except Exception as e:
+        # The kind only: a provider's message can quote what was sent
+        logger.error(f"Could not recreate from a frame: {type(e).__name__}")
+        raise HTTPException(status_code=502, detail=f"The model could not read the frame ({type(e).__name__})")
 
 
 @router.post("/ask", response_model=VideoQueryResponse)

@@ -2,7 +2,7 @@
 
 Purpose: decide how pictures and sound are indexed, recreated and used to find items online (R9, R10, R11, R13).
 
-Status: visual indexing built for Full videos, and sounds named locally for every video; tone, other local tools and recreation are design
+Status: visual indexing built for Full videos, sounds named locally for every video, and recreation on request; tone and other local tools are design
 
 ## Visual, sound and recreating content
 
@@ -45,6 +45,14 @@ Save the entries per video, mark them `visual` or `sound`, and retrieve some of 
 ### Recreating tables, images and diagrams (R11)
 
 Depends on visual indexing.
+
+Built as a **Recreate** button under each part an answer was given, not as an agent tool: asking to see the table finds
+the part through the frame descriptions, and the button rebuilds it. Six frames of the part are taken at up to 1920
+pixels wide and the one with the most detail is sent, with the speech within ten seconds, in one call to the
+frame-reading model. Only Full videos send it. The result is saved with the video and deleted with it or when it is
+replaced. The page draws Mermaid diagrams, shows the frame beside the result and offers the text to copy. LaTeX and CSV
+are shown as text, not typeset or downloaded, and a table that scrolls across several parts is not joined. Not yet tried
+with a real model.
 
 1. Find the timestamp through the visual descriptions and on-screen text.
 2. Extract full-resolution frames with ffmpeg and pick the sharpest, most complete one.

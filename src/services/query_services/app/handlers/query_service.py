@@ -96,12 +96,23 @@ class QueryService:
     async def look(self, question: str, sources: list, video_id: str | None) -> dict:
         result = await self.llm_service.look(question, sources)
         if video_id:
-            history = await self.repository.get_chat_history(video_id) or [
-                {"role": "system", "content": "You are an assistant that answers questions in 1-2 sentences."}]
-            history += [{"role": "user", "content": question},
-                        self._reply(result["answer"], result["sources"], frames=True)]
-            await self.repository.save_chat_history(video_id, history)
+            await self._save_exchange(video_id, question, self._reply(result["answer"], result["sources"], frames=True))
         return result
+
+    async def recreate(self, source: dict, video_id: str | None) -> dict:
+        result = await self.llm_service.recreate(source["video_id"], source["start"], source["end"])
+        if video_id:
+            minutes, seconds = divmod(int(result["at"]), 60)
+            reply = self._reply(result["content"], [source], frames=True)
+            await self._save_exchange(video_id, f"Recreate what is shown at {minutes}:{seconds:02d}",
+                                      {**reply, "recreated": result["at"]})
+        return result
+
+    async def _save_exchange(self, video_id: str, question: str, reply: dict) -> None:
+        history = await self.repository.get_chat_history(video_id) or [
+            {"role": "system", "content": "You are an assistant that answers questions in 1-2 sentences."}]
+        history += [{"role": "user", "content": question}, reply]
+        await self.repository.save_chat_history(video_id, history)
 
     async def get_chat_history(self,
                            video_id: str):

@@ -12,7 +12,7 @@ from src.services.llm_service.app.agent.core.local_agent import LocalAgent
 from src.services.llm_service.app.agent.tools.video_search import rank_across, search_across
 from src.services.llm_service.app import judge as judging
 from src.services.llm_service.app import cite as citing
-from src.services.llm_service.app import second_look, vision
+from src.services.llm_service.app import recreate, second_look, vision
 from src.services.video_processing.app.processors import versions
 from src.services.llm_service.app.gate import OutboundGate, Usage
 from src.services.llm_service.app.models import answer_model_name, chat_model, vision_model_name
@@ -443,6 +443,36 @@ class LLMService:
         with self.gate.sending(sent, "video names, video frames and question", full=True):
             answer = await second_look.ask(model, question, frames, names)
         return {"answer": answer, "sources": [part for part in parts if part["video_id"] in sent]}
+
+    async def recreate(self, video_id: str, start: float, end: float) -> Dict[str, Any]:
+        """Rebuild what one part of a video shows. Only a video set to Full sends the frame."""
+        metadata = await self.video_repo.get_video_metadata(video_id)
+        if metadata is None:
+            raise UnknownVideo(f"There is no video {video_id}. Refresh the library and ask again.")
+        if not self.gate.allows_frames(video_id):
+            raise CannotLook("Only videos set to Full send frames. Change the video's setting and try again.")
+        key = f"{vision_model_name()} {start:.1f}-{end:.1f}"
+        saved = await self.video_repo.get_recreations(video_id)
+        if key in saved:
+            return saved[key]
+        if self._mock:
+            raise CannotLook("Mock mode is on, so no model can look at the frames.")
+        if not vision_model_name():
+            raise CannotLook("Choose a model for reading frames in the Settings tab.")
+        if self.gate.remaining() == 0:
+            raise CannotLook(f"Daily limit of {self.gate.daily_limit} model calls reached, so nothing was sent.")
+
+        frame = await asyncio.to_thread(recreate.sharpest_frame, metadata.storage_path, start, end)
+        if frame is None:
+            raise CannotLook("This part has no picture to look at.")
+        transcript = await self.video_repo.get_transcript(video_id) or {}
+        speech = recreate.speech_near(transcript.get("segments", []), start, end)
+        model = chat_model(vision_model_name(), [self.gate.handler], reasoning=models.reasoning_level("vision"))
+        with self.gate.sending(video_id, "one video frame and the speech around it", full=True):
+            content = await recreate.ask(model, frame[1], speech)
+        result = {"content": content, "at": frame[0]}
+        await self.video_repo.save_recreations(video_id, {**saved, key: result})
+        return result
 
     def reads_frames(self, video_id: str) -> bool:
         """Whether frames of this video would be sent to be described."""

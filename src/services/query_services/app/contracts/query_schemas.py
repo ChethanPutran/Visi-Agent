@@ -218,6 +218,17 @@ class LookResponse(BaseModel):
     sources: List[VideoExcerpt]
 
 
+class RecreateRequest(BaseModel):
+    """Schema for rebuilding what one part of a video shows"""
+    source: VideoExcerpt
+    video_id: Optional[str] = Field(None, description="The video whose chat the answer belongs to")
+
+
+class RecreateResponse(BaseModel):
+    content: str = Field(..., description="The rebuilt table, diagram, code or equation, in Markdown")
+    at: float = Field(..., description="Time of the frame it was rebuilt from, in seconds")
+
+
 class VideoQueryResponse(BaseModel):
     """Schema for a query template"""
     video_id: str = Field(..., description="Video ID")
