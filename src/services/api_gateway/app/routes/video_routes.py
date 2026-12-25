@@ -12,6 +12,7 @@ from src.services.video_processing.app.contracts.schemas import VideoDetails
 from src.shared.contracts.video_metadata import VideoMetadata, VideoPolicy
 from src.shared.logging.logger import get_logger
 from src.services.video_ingestion.app.handlers.video_service import SameVideo, VideoBusy, VideoService
+from src.services.video_processing.app.processors.media import NotAVideo
 from src.services.api_gateway.app.dependencies.services import get_video_service
 
 
@@ -70,6 +71,10 @@ async def upload_video(
             upload_time=metadata.upload_time,
         )
 
+    except HTTPException:
+        raise
+    except NotAVideo as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         logger.error(f"Error uploading video: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -96,6 +101,15 @@ async def replace_video(
         raise HTTPException(status_code=404, detail="Video not found")
     await video_service.add_video_to_queue(video_id, enable_vision_analysis)
     return metadata
+
+
+@router.get("/{video_id}/changes")
+async def get_changes(video_id: str, video_service: VideoService = Depends(get_video_service)):
+    """What differs from the version this video replaced"""
+    found = await video_service.repository.get_changes(video_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail="There is no processed earlier version to compare with")
+    return found
 
 
 @router.get("/{video_id}/details", response_model=VideoDetails)
@@ -399,51 +413,30 @@ async def upload_videos_batch(
     video_service: VideoService = Depends(get_video_service)
 ):
     """
-    Upload multiple videos in batch
+    Upload multiple videos in batch. A file that is not a video is reported and the others are kept.
     """
-    try:
-        results = []
-        valid = True
-        for file in files:
-            if (not file) or (not file.content_type):
-                valid = False
-                break
-
-        # Validate file
-        if not valid:
-            raise HTTPException(
-                status_code=400,
-                detail="File must be a video"
-            )
-        logger.log(logging.DEBUG,
-                   f"Uploading videos... Batch size: {len(files)}")
-
-        uploads = await video_service.upload_batch_videos(files=files)
-
-        for file, upload in zip(files, uploads):
-            # Schedule processing
+    results = []
+    logger.log(logging.DEBUG, f"Uploading videos... Batch size: {len(files)}")
+    for file in files:
+        try:
+            if not (file.content_type or "").startswith("video/"):
+                raise NotAVideo("File must be a video")
+            upload = await video_service.upload_video(file)
             await video_service.queue_upload(upload, enable_vision_analysis)
+            results.append({"video_id": upload.metadata.id, "filename": file.filename, "success": True})
+        except Exception as e:
+            logger.error(f"Error in batch upload of {file.filename}: {e}")
+            results.append({"filename": file.filename, "success": False, "error": str(e)})
 
-            results.append({
-                "video_id": upload.metadata.id,
-                "filename": file.filename,
-                "success": True
-            })
+    successful_count = len([r for r in results if r['success']])
+    failed_count = len(results) - successful_count
 
-        successful_count = len([r for r in results if r['success']])
-        failed_count = len([r for r in results if not r['success']])
-
-        return BatchUploadResponse(
-            success=True,
-            message=f"Batch upload completed: {successful_count} successful, {failed_count} failed",
-            total_videos=len(files),
-            batch_id=str(uuid.uuid4()),
-            results=results,
-            successful_uploads=successful_count,
-            failed_uploads=failed_count
-        )
-
-    except Exception as e:
-        logger.error(f"Error in batch upload: {str(e)}")
-        raise HTTPException(status_code=500, detail=str(e))
-
+    return BatchUploadResponse(
+        success=successful_count > 0,
+        message=f"Batch upload completed: {successful_count} successful, {failed_count} failed",
+        total_videos=len(files),
+        batch_id=str(uuid.uuid4()),
+        results=results,
+        successful_uploads=successful_count,
+        failed_uploads=failed_count
+    )

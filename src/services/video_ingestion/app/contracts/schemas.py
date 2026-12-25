@@ -30,7 +30,7 @@ class VideoUploadResponse(BaseModel):
 
 class BatchUploadResult(BaseModel):
     """Result for a single video in batch upload"""
-    video_id: str = Field(..., description="Video ID")
+    video_id: Optional[str] = Field(None, description="Video ID; none for a file that was refused")
     filename: str = Field(..., description="Original filename")
     success: bool = Field(..., description="Whether upload was successful")
     error: Optional[str] = Field(None, description="Error message if failed")

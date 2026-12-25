@@ -51,7 +51,7 @@ async def detailed_health_check(
         env_vars = {
             "OPENAI_API_KEY": bool(os.getenv("OPENAI_API_KEY")),
             "APP_ENV": settings.APP_ENV,
-            "STORAGE_TYPE": settings.STORAGE_TYPE
+            "STORAGE_PROVIDER": settings.STORAGE_PROVIDER
         }
         
         # Overall status
@@ -162,9 +162,7 @@ async def get_version():
         "name": "Video Analytics API",
         "version": "1.0.0",
         "description": "AI-powered video processing and analysis API",
-        "repository": "https://github.com/yourusername/video-analytics",
         "license": "MIT",
-        "authors": ["Your Name <your.email@example.com>"],
         "documentation": "/docs"
     }
 
