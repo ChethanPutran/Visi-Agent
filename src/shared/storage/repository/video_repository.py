@@ -31,6 +31,10 @@ INDEX_VERSION = 3  # raise when what is indexed changes, so that older indexes a
 NEIGHBOURS = 1  # transcript lines sent on each side of a match
 
 
+class NothingSaid(ValueError):
+    """A transcript with no speech, and nothing shown or heard to search instead."""
+
+
 class VideoRepository:
     def __init__(self, storage: StorageProvider, vector_store: VectorStoreProvider, cache: CacheProvider,
                  catalogue: Catalogue):
@@ -493,7 +497,7 @@ class VideoRepository:
         shown = await self._shown(video_id)
         sounds = await self.get_sounds(video_id)
         if not lines and not shown and not sounds:
-            raise ValueError(f"No speech found in the transcript of video {video_id}")
+            raise NothingSaid(f"No speech found in the transcript of video {video_id}")
         documents = []
         for first in range(max(len(lines) - window + 1, 1) if lines else 0):
             pair = lines[first:first + window]

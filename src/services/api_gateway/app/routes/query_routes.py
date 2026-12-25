@@ -104,6 +104,10 @@ async def ask_video_question(
             sources=result.get("sources", [])
         )
 
+    except UnknownVideo as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except NothingToSearch as e:
+        raise HTTPException(status_code=409, detail=str(e))
     except Exception as e:
         logger.error(f"Error processing question: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
