@@ -2,8 +2,8 @@ from typing import Any, Dict, List, Tuple
 
 from src.shared.storage.base import VectorStore
 
-EXCERPTS = 3  # best matches taken for a question; each covers two transcript lines, so at most six are sent
-EXCERPTS_ACROSS = 5  # the same, shared between all the videos of a multi-video question
+EXCERPTS = 3  # best matches taken for a question; each brings up to four transcript lines, so at most twelve are sent
+EXCERPTS_ACROSS = 15  # the same, shared between all the videos of a multi-video question
 
 
 class VideoSearchTool:
@@ -22,7 +22,8 @@ class VideoSearchTool:
         lines: Dict[int, tuple] = {}
         best: Dict[int, int] = {}
         for rank, found in enumerate(results):
-            for number, start, end, text in found.metadata["lines"]:
+            # Frame descriptions have no neighbours
+            for number, start, end, text in found.metadata.get("context", found.metadata["lines"]):
                 lines[number] = (start, end, text)
                 best.setdefault(number, rank)
 

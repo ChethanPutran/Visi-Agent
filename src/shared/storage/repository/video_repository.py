@@ -24,7 +24,8 @@ logger = get_logger(__name__)
 
 # The first run and two retries. A video that keeps stopping the server must not be retried for ever
 MAX_JOB_ATTEMPTS = 3
-INDEX_VERSION = 2  # raise when what is indexed changes, so that older indexes are built again
+INDEX_VERSION = 3  # raise when what is indexed changes, so that older indexes are built again
+NEIGHBOURS = 1  # transcript lines sent on each side of a match
 
 
 class VideoRepository:
@@ -396,7 +397,9 @@ class VideoRepository:
             documents.append(Document(
                 page_content=" ".join(line[3] for line in pair),
                 metadata={"type": "transcript", "index": INDEX_VERSION, "start": pair[0][1], "end": pair[-1][2],
-                          "lines": pair}))
+                          "lines": pair,
+                          # Sent with a match, though not searched: the line before may be the question it answers
+                          "context": lines[max(first - NEIGHBOURS, 0):first + window + NEIGHBOURS]}))
         for number, entry in enumerate(shown):
             # Numbers far apart, so that a description is never joined to speech or to another scene
             line = [1_000_000 + 2 * number, entry["start"], entry["end"], f"(seen) {entry['description']}"]

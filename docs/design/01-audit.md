@@ -14,15 +14,15 @@ A Flask page (port 5000) calls a FastAPI service (port 8000), which processes vi
 | API gateway | Routes for videos, queries, evaluation, settings and health | FastAPI |
 | Ingestion | Saves uploads, jobs and chunks, and runs one worker; interrupted jobs are retried | asyncio, SQLite |
 | Processing | Extracts audio, transcribes, describes the frames of Full videos, summarises, splits into chunks | ffmpeg, Whisper, OpenCV, a vision model |
-| Question answering | Decides whether the videos are needed, finds up to 6 matching segments and asks the model | LangChain, FAISS, Gemini, AIRouter or another OpenAI-compatible service |
+| Question answering | Decides whether the videos are needed, finds the closest transcript excerpts and asks the model | LangChain, FAISS, Gemini, AIRouter or another OpenAI-compatible service |
 | Storage | Video details and status; videos, transcripts, summaries, indexes and chat | SQLite (`data/catalogue.db`) for details and status, local files for the rest, keyed by `video_id` |
 
 **Privacy.** Each video is Private, Text only or Full, and Private by default. Only the outbound gate lets a call reach
 a model, within a daily limit set in the Settings tab. Frames are sent only for Full videos. A Private video gets matching transcript excerpts and no summary.
 
-**Question flow.** The API loads the video’s own FAISS index, building it from the transcript on first use. A greeting or thanks gets a fixed reply. Otherwise, if the gate allows it, the model is first asked whether the videos are needed; if they are, the API sends the closest transcript excerpts with the question and chat. The index holds neighbouring segments in pairs, the three best pairs are taken and those that touch are joined, so at most six segments are sent. An index made by an older version is built again on first use. For a question about a video the excerpts are always attached, because the model was seen answering without searching and inventing content.
+**Question flow.** The API loads the video’s own FAISS index, building it from the transcript on first use. A greeting or thanks gets a fixed reply. Otherwise, if the gate allows it, the model is first asked whether the videos are needed; if they are, the API sends the closest transcript excerpts with the question and chat. The index holds neighbouring segments in pairs, the three best pairs are taken, each with one segment on either side, and those that touch are joined, so at most twelve segments are sent. An index made by an older version is built again on first use. For a question about a video the excerpts are always attached, because the model was seen answering without searching and inventing content.
 
-**Questions across videos.** With no video selected, the page asks across the library. The five best matches from all
+**Questions across videos.** With no video selected, the page asks across the library. The fifteen best matches from all
 indexes go to the model in one call, without chat history, and the answer lists the videos used. Private videos are left
 out.
 
