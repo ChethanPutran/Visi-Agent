@@ -311,7 +311,11 @@ class LLMService:
             found = await asyncio.to_thread(search_across, {v: stores[v] for v in allowed}, question)
             used = list(dict.fromkeys(e["video_id"] for e in found))
             agent = self._new_agent()
-            excerpts = citing.number(found, names) if cite else self._labelled(found, names)
+            if cite:
+                lines = await asyncio.to_thread(search_across, {v: stores[v] for v in allowed}, question, each_line=True)
+                excerpts = citing.number(lines, names)
+            else:
+                excerpts = self._labelled(found, names)
             if planted:
                 excerpts += f"\n---\n[{names[used[0]]}, 0s-5s] {planted}"
             with self.gate.sending(used, "video names, transcript excerpts and question") as usage:
@@ -319,7 +323,7 @@ class LLMService:
                 response = await agent.answer_from_excerpts(asked, excerpts)
             if not response.get("error"):
                 private = [video_id for video_id in stores if video_id not in allowed]
-                answer = citing.label(response["answer"], found, names) if cite else response["answer"]
+                answer = citing.label(response["answer"], lines, names) if cite else response["answer"]
                 result = self._across_result(answer, found, names, private, unprocessed, from_model=True)
                 return {**result, "tokens": usage.tokens, "input_tokens": usage.input_tokens,
                         "output_tokens": usage.output_tokens}

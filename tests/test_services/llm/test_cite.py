@@ -56,3 +56,18 @@ def test_a_cited_question_about_one_video(repo, sent: list) -> None:  # noqa: F8
     assert "[1] (said) " in prompt and "End every claim with the number" in prompt
     assert result["answer"] == "Knead it, then bake it. (no source given)"
     assert result["sources"][0]["video_id"] == BREAD
+
+
+def test_a_cited_question_is_given_single_lines_with_their_own_times(repo, sent: list) -> None:  # noqa: F811
+    service = llm_service.LLMService(repo, mock=False, gate=OutboundGate(repo.catalogue, 5))
+
+    asyncio.run(service.chat("how is bread made", [{"role": "user", "content": "how is bread made"}], BREAD, cite=True))
+
+    lines = [line for line in sent[0].split("Question:")[0].splitlines() if line.startswith("[")]
+    assert [line.split("] ")[0] for line in lines] == [f"[{n}" for n in range(1, len(lines) + 1)]
+    assert len(lines) > 1  # joined excerpts would be one numbered block
+
+
+def test_saying_that_something_is_missing_needs_no_source() -> None:
+    for line in ("- The mayor is not named or mentioned in the video.", "- The video does not say why."):
+        assert cite.label(line, FOUND) == line

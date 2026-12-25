@@ -26,12 +26,15 @@ class VideoSearchTool:
     def __init__(self, vector_store: VectorStore):
         self.vector_store = vector_store
 
-    def excerpts(self, query: str, k: int = EXCERPTS) -> List[Dict[str, Any]]:
-        """The best-matching parts of the transcript, best first. Matches that share or touch lines are joined."""
-        return self._join(_with_each_kind(self.vector_store.similarity_search(query, k=EVERY), k, lambda match: match))
+    def excerpts(self, query: str, k: int = EXCERPTS, each_line: bool = False) -> List[Dict[str, Any]]:
+        """The best-matching parts of the transcript, best first. Matches that share or touch lines are joined, unless
+        each line is wanted with its own time.
+        """
+        return self._join(_with_each_kind(self.vector_store.similarity_search(query, k=EVERY), k, lambda match: match),
+                          each_line)
 
     @staticmethod
-    def _join(results: List[Any]) -> List[Dict[str, Any]]:
+    def _join(results: List[Any], each_line: bool = False) -> List[Dict[str, Any]]:
         """Turn matches of one video, best first, into excerpts without repeated lines."""
         lines: Dict[int, tuple] = {}
         best: Dict[int, int] = {}
@@ -43,13 +46,14 @@ class VideoSearchTool:
 
         runs: List[List[int]] = []
         for number in sorted(lines):
-            if runs and number == runs[-1][-1] + 1:
+            if runs and number == runs[-1][-1] + 1 and not each_line:
                 runs[-1].append(number)
             else:
                 runs.append([number])
         runs.sort(key=lambda run: min(best[number] for number in run))
         return [{"start": lines[run[0]][0], "end": lines[run[-1]][1], "lines": len(run),
-                 "text": " ".join(lines[number][2] for number in run)} for run in runs]
+                 "text": " ".join(lines[number][2] for number in run)}
+                for run in runs]
 
     def search(self, query: str, k: int = EXCERPTS) -> str:
         """Centralized search formatting used by all tools."""
@@ -74,10 +78,11 @@ def rank_across(stores: Dict[str, VectorStore], query: str, k: int) -> List[Tupl
     return [(video_id, match) for _, video_id, match in sorted(found, key=lambda entry: entry[0])[:k]]
 
 
-def search_across(stores: Dict[str, VectorStore], query: str, k: int = EXCERPTS_ACROSS) -> List[Dict[str, Any]]:
+def search_across(stores: Dict[str, VectorStore], query: str, k: int = EXCERPTS_ACROSS,
+                  each_line: bool = False) -> List[Dict[str, Any]]:
     """The best matches over several videos, each with its `video_id`. The video with the best match comes first."""
     matches: Dict[str, List[Any]] = {}
     for video_id, match in _with_each_kind(rank_across(stores, query, EVERY), k, lambda found: found[1]):
         matches.setdefault(video_id, []).append(match)
     return [{"video_id": video_id, **excerpt}
-            for video_id, of_video in matches.items() for excerpt in VideoSearchTool._join(of_video)]
+            for video_id, of_video in matches.items() for excerpt in VideoSearchTool._join(of_video, each_line)]
