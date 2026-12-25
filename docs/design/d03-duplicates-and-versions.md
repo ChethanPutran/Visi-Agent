@@ -2,7 +2,7 @@
 
 Purpose: decide how repeated and edited videos are recognised, reprocessed and compared (R5, R6, R7).
 
-Status: duplicate detection and partial re-indexing built; version comparison is design
+Status: duplicate detection, partial re-indexing and version comparison built, on generated clips only
 
 ## Duplicates, edited videos and versions
 
@@ -68,5 +68,11 @@ After indexing a new version, ordinary code compares the manifests and saves the
    "after": "We save enterprises 58% on their budget."}
 ]}
 ```
+
+Built: a video is compared with the version it replaced once it has been processed. Speech is compared word by word, and
+picture by its chunks, with the frame descriptions while the video is Full. The record is listed in the video's details,
+served at `GET /api/v1/videos/{id}/changes`, and sent with a question that asks what changed. That is recognised by its
+wording (changed, different, edited, new or previous version), not by a `compare_versions` tool, because the agent does
+not call tools reliably. Only the last replaced version is compared.
 
 The change type is `modified`, `added` or `removed`. A `compare_versions` tool supplies this record to the model, and the app fetches it directly for change questions. Ignore punctuation and capitals when comparing speech. Without frame descriptions, report that the picture changed but not how.
