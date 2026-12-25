@@ -999,3 +999,5 @@ body {
 .evidence img { width: 160px; border-radius: 6px; border: 1px solid var(--border-color); }
 .evidence button { align-self: flex-start; cursor: pointer; }
 .evidence video { flex-basis: 100%; max-width: 640px; border-radius: 6px; }
+.btn-replace { background: none; border: none; color: inherit; opacity: 0.6; cursor: pointer; }
+.btn-replace:hover { opacity: 1; }

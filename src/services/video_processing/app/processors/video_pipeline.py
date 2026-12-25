@@ -11,9 +11,11 @@ from src.shared.contracts.video_metadata import VideoMetadata, VideoFormat
 from src.services.video_processing.app.processors.text.summarizer import TextSummarizer
 from .audio import sounds
 from .audio.transcriber import Transcriber
+from . import versions
 from src.shared.contracts.video_metadata import VideoMetadata
 from src.services.video_processing.app.contracts.schemas import ProcessingStage
 from src.shared.config.settings import settings
+from src.shared.contracts.chunks import Chunk, Track
 from src.shared.logging.logger import get_logger
 
 logger = get_logger(__name__)
@@ -33,7 +35,9 @@ class VideoPipeline:
     async def process(self, video_path: str, video_id: str, enable_vision_analysis: bool = True, callback=None,
                       transcript: Optional[Dict[str, Any]] = None, summary: Optional[str] = None,
                       on_transcript: Optional[Callable[[Dict[str, Any]], Awaitable[None]]] = None,
-                      on_summary: Optional[Callable[[str], Awaitable[None]]] = None) -> Dict[str, Any]:
+                      on_summary: Optional[Callable[[str], Awaitable[None]]] = None,
+                      previous: Optional[Dict[str, Any]] = None,
+                      chunks: Optional[List[Chunk]] = None) -> Dict[str, Any]:
         """Process video through all stages.
 
         A `transcript` or `summary` passed in is used as it is. New ones are handed to
@@ -42,6 +46,13 @@ class VideoPipeline:
         logger.info(f"Starting pipeline for {video_id}")
 
         audio_path = None
+        # For an edited video: which stretches are the same as in the version it replaced
+        kept = {}
+        if previous:
+            old = [Chunk.model_validate(c) for c in previous["chunks"]]
+            kept = {track: versions.unchanged(old, chunks or [], track) for track in (Track.SPEECH, Track.PICTURE)}
+            # Measured; get_video_duration does not read the file yet (ISS-0051)
+            duration = max((c.end for c in chunks or []), default=0.0)
 
         try:
             # --- STAGE: AUDIO ---
@@ -62,7 +73,15 @@ class VideoPipeline:
 
             if transcript is None:
                 # Run transcription in thread (since it's likely CPU bound/wrapper)
-                transcript = await asyncio.to_thread(self.transcriber.transcribe_audio, audio_path)
+                if previous and previous["transcript"] and kept[Track.SPEECH]:
+                    segments = await asyncio.to_thread(
+                        versions.redone, video_path, previous["transcript"]["segments"], kept[Track.SPEECH], duration,
+                        lambda path: self.transcriber.transcribe_audio(path)["segments"])
+                    segments = [{**segment, "id": number} for number, segment in enumerate(segments)]
+                    transcript = {**previous["transcript"], "segments": segments,
+                                  "text": " ".join(segment["text"].strip() for segment in segments)}
+                else:
+                    transcript = await asyncio.to_thread(self.transcriber.transcribe_audio, audio_path)
                 if on_transcript:
                     await on_transcript(transcript)
 
@@ -72,7 +91,11 @@ class VideoPipeline:
                     await callback(ProcessingStage.TRANSCRIPTION, 0.5, "Listening for music and other sounds...")
                 try:
                     # No audio file means either no sound, or a transcript kept from an earlier run
-                    sounds_data = await self.listen(video_path)
+                    if previous and previous["sounds"] is not None and kept[Track.SPEECH]:
+                        sounds_data = await asyncio.to_thread(
+                            versions.redone, video_path, previous["sounds"], kept[Track.SPEECH], duration, sounds.heard)
+                    else:
+                        sounds_data = await self.listen(video_path)
                 except Exception as e:
                     # The rest still works without it, but say what happened
                     logger.error(f"Could not listen for sounds in {video_id}: {e}")
@@ -86,7 +109,12 @@ class VideoPipeline:
                 if callback:
                     await callback(ProcessingStage.VISION_ANALYSIS, 0.6, "Looking at the picture...")
                 try:
-                    frames_data = await self.llm_service.describe_frames(video_id, video_path)
+                    if previous and previous["frames"] and kept[Track.PICTURE]:
+                        frames_data = await self.llm_service.describe_frames(
+                            video_id, video_path, versions.carried(previous["frames"], kept[Track.PICTURE]),
+                            versions.changed(kept[Track.PICTURE], duration))
+                    else:
+                        frames_data = await self.llm_service.describe_frames(video_id, video_path)
                 except Exception as e:
                     # The transcript still works without the picture, but say what happened
                     logger.error(f"Could not describe the frames of {video_id}: {e}")

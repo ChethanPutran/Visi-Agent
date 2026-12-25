@@ -1,3 +1,4 @@
+from pathlib import Path
 
 import asyncio
 import hashlib
@@ -15,6 +16,7 @@ from src.services.api_gateway.app.schemas.video_schemas import VideoStatus
 from src.shared.config.settings import settings
 from src.shared.storage.base.base_cache import CacheProvider
 from src.shared.storage.base.base_vector_store import VectorStore, VectorStoreProvider
+from src.shared.contracts.chunks import Chunk
 from src.shared.contracts.video_metadata import VideoMetadata, VideoPolicy
 from src.shared.storage.base.base_storage import StorageProvider
 from src.shared.storage.repository.catalogue import Catalogue
@@ -279,6 +281,64 @@ class VideoRepository:
         """Whether there is anything besides speech to search: sounds, or frames of a video that is still Full."""
         return bool(await self.get_sounds(video_id) or await self._shown(video_id))
 
+    async def get_pending_version(self, video_id: str) -> Optional[Dict[str, Any]]:
+        """The version that was replaced, until the new one has been processed."""
+        if self.storage is None:
+            return None
+        text = await self._read_text(f"versions/{video_id}/pending.json")
+        return json.loads(text) if text else None
+
+    async def finish_version(self, video_id: str) -> None:
+        """Keep the replaced version under its number, once the new one has what it needs from it."""
+        pending = await self.get_pending_version(video_id)
+        if pending:
+            await self._write_json(f"versions/{video_id}/{pending['version']}.json", pending)
+            await self.storage.delete_file(f"versions/{video_id}/pending.json")
+
+    async def _write_json(self, file_path: str, value: Any) -> None:
+        await self.storage.save_file(BytesIO(json.dumps(value, indent=2).encode("utf-8")), file_path)
+
+    async def replace_video(self, new: VideoMetadata, new_path: str, chunks: List[Chunk], chunker: int) -> None:
+        """Make the file at `new_path` the video with this ID. What was found in the old file is set aside, not
+        deleted, and nothing found in it stays current.
+        """
+        old = self.catalogue.get_metadata(new.id)
+        folder = f"versions/{new.id}"
+        pending = await self.get_pending_version(new.id)
+        number = pending["version"] if pending else 1 + sum(
+            f["name"][:-5].isdigit() for f in await self.storage.list_files(folder))
+        # Replaced again before it was processed: the last processed version is still the one to reuse
+        if not pending:
+            await self._write_json(f"{folder}/pending.json", {
+                "version": number, "metadata": old.model_dump(mode="json"),
+                "transcript": await self.get_transcript(new.id), "frames": await self.get_frames_data(new.id),
+                "sounds": await self.get_sounds(new.id) if await self.storage.file_exists(f"sounds/{new.id}.json")
+                else None,
+                "summary": await self.get_summary(new.id), "chat": await self._read_text(f"chat/{new.id}/history.json"),
+                "chunks": [c.model_dump(mode="json") for c in self.catalogue.get_chunks(new.id)]})
+
+        # Moved on disk: the storage interface has no move, and copying a large video takes long
+        current = Path(old.storage_path)
+        kept = current.parent.parent / folder
+        kept.mkdir(parents=True, exist_ok=True)
+        if current.is_file():
+            current.replace(kept / f"{number}{'-unprocessed' if pending else ''}{current.suffix}")
+        target = current.parent / f"{new.id}{Path(new_path).suffix}"
+        Path(new_path).replace(target)
+        new.storage_path = str(target)
+
+        for file_path in [f"transcripts/{new.id}.{ext}" for ext in ("json", "txt", "srt")] + [
+                f"summaries/{new.id}.txt", f"frames/{new.id}.json", f"sounds/{new.id}.json",
+                f"chat/{new.id}/history.json"]:
+            if await self.storage.file_exists(file_path):
+                await self.storage.delete_file(file_path)
+        await self.vector_store.delete_all(new.id)
+        for key in (f"video:{new.id}:results", f"chat:{new.id}:history"):
+            await self.cache.delete(key)
+        self.catalogue.forget_summary(new.id)
+        self.catalogue.save_metadata(new)
+        self.catalogue.save_chunks(new.id, chunks, chunker)
+
     @staticmethod
     def _is_video_id(video_id: str) -> bool:
         """True only for a complete ID in the form upload_video creates"""
@@ -311,6 +371,7 @@ class VideoRepository:
             f"chat/{video_id}/history.json",
         ]
         paths += [p for p in fixed_paths if await self.storage.file_exists(p)]
+        paths += [file["path"] for file in await self.storage.list_files(f"versions/{video_id}/")]
 
         # The old metadata file goes last: while it exists, the video would be imported again
         metadata_path = f"metadata/{video_id}{settings.STORAGE_VIDEO_METADATA_EXT}"

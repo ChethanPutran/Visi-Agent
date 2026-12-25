@@ -488,6 +488,9 @@ function renderLibrary() {
                     <small class="status-tag"></small>
                 </div>
             </div>
+            <button class="btn-replace" title="Replace with an edited version">
+                <i class="fas fa-rotate"></i>
+            </button>
             <button class="btn-delete" title="Delete Video">
                 <i class="fas fa-trash"></i>
             </button>
@@ -506,6 +509,14 @@ function renderLibrary() {
             image.src = `${API_BASE.replace("/api/v1", "")}/static/thumbnails/${encodeURIComponent(v.id)}.jpg`;
         }
         div.querySelector(".btn-delete").onclick = event => deleteVideo(v.id, event);
+        div.querySelector(".btn-replace").onclick = event => {
+            event.stopPropagation(); // must not select the video
+            const picker = document.createElement("input");
+            picker.type = "file";
+            picker.accept = "video/*";
+            picker.onchange = () => replaceVideo(v, picker.files[0]);
+            picker.click();
+        };
         const check = div.querySelector(".video-check");
         check.checked = CHECKED.has(v.id);
         check.onclick = event => event.stopPropagation(); // ticking must not select the video
@@ -518,6 +529,24 @@ function renderLibrary() {
     // Forget ticks of videos that have been deleted
     for (const id of CHECKED) if (!ALL_VIDEOS.some(v => v.id === id)) CHECKED.delete(id);
     showCheckedCount();
+}
+
+async function replaceVideo(video, file) {
+    if (!file || !confirm(`Replace ${video.filename} with ${file.name}? Its chat is cleared. The old version is kept.`)) {
+        return;
+    }
+    const form = new FormData();
+    form.append("file", file);
+    try {
+        const res = await fetch(`${API_BASE}/videos/${video.id}/replace`, { method: "POST", body: form });
+        if (!res.ok) {
+            alert(`Could not replace the video: ${(await res.json()).detail}`);
+            return;
+        }
+        if (VIDEO_ID === video.id) resetChat(); // what is on screen is about the old version
+        await listVideos();
+        showStatusCounts();
+    } catch (e) { alert("Error connecting to Visi-Agent."); }
 }
 
 function showCheckedCount() {

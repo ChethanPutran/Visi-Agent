@@ -17,6 +17,8 @@ Run it only on your own machine. Do not expose ports 8000 or 5000 to a network.
 - **The API listens on this machine only** (`127.0.0.1`). Setting `APP_HOST` to another address exposes it without a login.
 - **Uploads are barely checked** and have no size limit (ISS-0012).
 - **Videos and any frame of them can be fetched** through the API the same way, to show what an answer relied on. **Look at the frames** sends frames of Full videos to the model.
+- **A replaced video is not deleted.** The old file, its transcript and its chat are kept under `data/versions/` until
+  the video is deleted.
 - **Transcript text is sent to Google Gemini** for every summary and question. The per-video privacy setting is designed
   but not built ([D02](docs/design/d02-architecture.md)).
 
