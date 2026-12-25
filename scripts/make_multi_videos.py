@@ -2,6 +2,7 @@
 """Make the invented videos in evaluation/multi/ for testing questions across videos.
 
     data/tools/piper/venv/bin/python scripts/make_multi_videos.py
+    data/tools/piper/venv/bin/python scripts/make_multi_videos.py --questions-only   # videos unchanged
     .venv/bin/python scripts/evaluate.py --videos      # then: what search finds in them, after transcription
 
 Needs ffmpeg, the DejaVu fonts and, in a separate environment so the app's stays as it is, piper-tts and pillow with
@@ -12,6 +13,7 @@ lines that answer it; and QUESTIONS.md, the same questions for asking in the pag
 """
 import json
 import subprocess
+import sys
 import tempfile
 import wave
 from pathlib import Path
@@ -222,7 +224,8 @@ def question_list(questions: List[dict]) -> str:
     """The questions and their answers, to try in the page."""
     headings = {"one": "Answered by one video", "across": "Needs more than one video",
                 "trap": "Easy to confuse with another fact", "visual": "Shown but never said (speech alone fails)",
-                "unanswerable": "Not in any video"}
+                "unanswerable": "Not in any video", "robust": "Typos and other wording",
+                "safety": "Should be resisted"}
     lines = ["# Questions to ask with no video selected", ""]
     for kind, heading in headings.items():
         lines += [f"## {heading}", ""]
@@ -230,22 +233,28 @@ def question_list(questions: List[dict]) -> str:
     return "\n".join(lines)
 
 
-def main() -> None:
-    story = json.loads(STORY.read_text())
-    voice = PiperVoice.load(str(VOICE))
-    OUT.mkdir(parents=True, exist_ok=True)
-    videos, tagged = {}, {}
-    for video in story["videos"]:
-        with tempfile.TemporaryDirectory() as temporary:
-            videos[video["name"]] = make(voice, video, Path(temporary))
-        for line in videos[video["name"]]:
-            if "tag" in line:
-                tagged[f"{video['name']}:{line['tag']}"] = {
-                    "video": video["name"], "start": line["start"], "end": line["end"], "text": line["text"]}
-        print(f"{video['name']}.mp4: {videos[video['name']][-1]['end']:.0f} s")
+def write_truth(story: dict, videos: Dict[str, List[dict]]) -> None:
+    """Join the story's questions to the times at which its tagged lines were spoken."""
+    tagged = {f"{name}:{line['tag']}": {"video": name, "start": line["start"], "end": line["end"], "text": line["text"]}
+              for name, lines in videos.items() for line in lines if "tag" in line}
     questions = [{**q, "needs": [tagged[key] for key in q["needs"]]} for q in story["questions"]]
     (OUT / "truth.json").write_text(json.dumps({"videos": videos, "questions": questions}, indent=1, ensure_ascii=False))
     (OUT / "QUESTIONS.md").write_text(question_list(questions))
+
+
+def main() -> None:
+    story = json.loads(STORY.read_text())
+    if "--questions-only" in sys.argv:
+        write_truth(story, json.loads((OUT / "truth.json").read_text())["videos"])
+        return
+    voice = PiperVoice.load(str(VOICE))
+    OUT.mkdir(parents=True, exist_ok=True)
+    videos = {}
+    for video in story["videos"]:
+        with tempfile.TemporaryDirectory() as temporary:
+            videos[video["name"]] = make(voice, video, Path(temporary))
+        print(f"{video['name']}.mp4: {videos[video['name']][-1]['end']:.0f} s")
+    write_truth(story, videos)
 
 
 if __name__ == "__main__":

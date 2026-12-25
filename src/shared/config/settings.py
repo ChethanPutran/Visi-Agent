@@ -5,7 +5,7 @@ import os
 from typing import List, Optional, Dict, Any, Union
 from enum import Enum
 from pathlib import Path
-from pydantic import Field, field_validator, SecretStr, computed_field, ValidationInfo
+from pydantic import Field, field_validator, SecretStr, computed_field, ValidationInfo, AliasChoices
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from functools import lru_cache
 
@@ -123,6 +123,24 @@ class Settings(BaseSettings):
     LLM_MODEL: LLMModels = LLMModels.GEMINI
     # Answer from the transcript without calling Gemini, to try the app without spending quota
     LLM_MOCK: bool = False
+    # The model that answers and summarises, as provider:model, for example "airouter:alibaba/qwen3.7-flash".
+    # Empty: Gemini (LLM_MODEL). Video data goes to whichever is named, within each video's privacy setting
+    ANSWER_MODEL: str = ""
+    # AIRouter (https://www.airouter.in) is an OpenAI-compatible gateway; also read under the name pai uses
+    AIROUTER_API_KEY: Optional[SecretStr] = Field(
+        None, validation_alias=AliasChoices("AIROUTER_API_KEY", "LLM_PROVIDERS__AIROUTER__API_KEY"))
+    AIROUTER_BASE_URL: str = "https://api.airouter.in/v1"
+    # The model that describes frames and reads on-screen text, as provider:model, for example
+    # "airouter:google/gemini-2.5-flash-lite". Empty: frames are not read. Only videos set to Full are sent
+    # Ask the model first whether a message needs the videos, so that general chat is sent no excerpts.
+    # A question about them then takes two calls.
+    ROUTE_MESSAGES: bool = True
+    VISION_MODEL: str = ""
+    # The model that grades answers in the Evaluation tab, as provider:model, for example "openai:gpt-4o-mini" or
+    # "ollama:llama3.1". Empty: the same model that answers. Its provider's LangChain package must be installed
+    JUDGE_MODEL: str = ""
+    JUDGE_API_KEY: Optional[SecretStr] = None  # not needed for the Gemini key or a local model
+    JUDGE_BASE_URL: str = ""  # for a local or self-hosted server
     # Model calls allowed each day; one question can take more than one
     GEMINI_DAILY_LIMIT: int = 50
     LLM_TEMPERATURE: float = 0.1
@@ -133,7 +151,6 @@ class Settings(BaseSettings):
     LLM_MAX_RETRIES: int = 2
 
     # --- Vision Configuration ---
-    VISION_MODEL: str = "gpt-4-vision-preview"
     VISION_MAX_TOKENS: int = 300
     VISION_TEMPERATURE: float = 0.1
     VISION_DETAIL_LEVEL: str = "low" # low, high

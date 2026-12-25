@@ -1,0 +1,102 @@
+from enum import Enum
+from typing import Dict, List, Optional, Tuple
+
+from pydantic import BaseModel, Field
+
+
+class EvaluationMode(str, Enum):
+    SEARCH = "search"  # local: what would be sent with the question
+    ANSWER = "answer"  # the written answer too, which uses the Gemini key
+    JUDGE = "judge"  # and the judge model grades that answer: a second call
+
+
+class Verdict(str, Enum):
+    CORRECT = "correct"
+    CHECK = "check"  # the expected words are not in the answer: read it
+
+
+class EvaluationVideo(BaseModel):
+    name: str
+    video_id: Optional[str] = None
+    ready: bool = False
+    policy: Optional[str] = None
+    words: int = 0
+    wrong: Optional[int] = None  # words the transcript got wrong, once processed
+    chunks: int = 0  # entries in the search index
+    answer_lines: int = 0  # lines of this video that hold an answer
+    split_lines: int = 0  # of those, divided between transcript segments
+    missing_lines: int = 0  # and not transcribed at all
+
+
+class EvaluationQuestion(BaseModel):
+    id: int
+    kind: str
+    question: str
+    expected: str
+
+
+class EvaluationRequest(BaseModel):
+    question_id: int
+    mode: EvaluationMode = EvaluationMode.SEARCH
+
+
+class EvaluationExcerpt(BaseModel):
+    video: str
+    start: float
+    end: float
+    text: str
+
+
+class Measures(BaseModel):
+    hit: float
+    recall: float
+    precision: float
+    ndcg: float
+
+
+class RetrievalMetrics(BaseModel):
+    reciprocal_rank: float
+    at: Dict[int, Measures]  # by cutoff K
+
+
+class JudgeScores(BaseModel):
+    faithfulness: float = Field(ge=0, le=1)
+    answer_relevance: float = Field(ge=0, le=1)
+    correctness: float = Field(ge=0, le=1)
+    context_relevance: float = Field(ge=0, le=1)
+    context_utilization: float = Field(ge=0, le=1)
+    completeness: float = Field(ge=0, le=1)
+    contradiction: bool
+    unsupported: List[str] = []
+
+
+class EvaluationResult(BaseModel):
+    lines_found: int  # of the lines that hold the answer, how many are in the excerpts
+    lines_needed: int  # 0 if the answer is only shown, or in no video
+    excerpts: List[EvaluationExcerpt]
+    answer: Optional[str] = None
+    verdict: Optional[Verdict] = None  # None unless Gemini wrote the answer
+    seconds: float  # all of it
+    search_ms: float
+    answer_seconds: Optional[float] = None
+    metrics: Optional[RetrievalMetrics] = None  # None if no line holds the answer
+    calls: int = 0
+    tokens: int = 0  # 0 if the model did not report them
+    cost: Optional[float] = None  # dollars; None if a price or the tokens are not known
+    judge: Optional[JudgeScores] = None
+    judge_error: Optional[str] = None
+
+
+class EvaluationOverview(BaseModel):
+    videos: List[EvaluationVideo]
+    questions: List[EvaluationQuestion]
+    calls_left: int
+    answer_model: str  # provider:model
+    judge_model: str
+    answer_reasoning: str = ""  # "" for the model's default
+    judge_reasoning: str = ""
+    # Dollars per million tokens, in and out; None if not known
+    answer_price: Optional[Tuple[float, float]] = None
+    judge_price: Optional[Tuple[float, float]] = None
+    # The saved results that the current models produced, by mode and then question ID
+    results: Dict[EvaluationMode, Dict[int, EvaluationResult]] = {}

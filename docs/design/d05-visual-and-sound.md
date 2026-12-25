@@ -2,7 +2,7 @@
 
 Purpose: decide how pictures and sound are indexed, recreated and used to find items online (R9, R10, R11, R13).
 
-Status: design, nothing built yet
+Status: visual indexing built for Full videos; sound, local tools and recreation are design
 
 ## Visual, sound and recreating content
 
@@ -18,6 +18,10 @@ Turn what is seen and heard into timestamped observations once, during processin
 ```
 
 Working by chunk lets an edited video reuse unchanged results. Group several chunks into one request to save quota. Descriptions cannot foresee every question, so detailed questions look again at the original frames.
+
+Built so far: one frame per change of scene (at most 24), sent eight to a request to `VISION_MODEL`. Descriptions and
+on-screen text are saved with the video, indexed beside the speech while it stays Full, and deleted with it. Sound and
+music are not read, and other videos get no visual index.
 
 For Private and Text only videos, use local tools, run one at a time:
 

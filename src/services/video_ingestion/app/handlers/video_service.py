@@ -397,6 +397,16 @@ class VideoService:
         """Returns False if there is no such video."""
         return self.repository.catalogue.set_policy(video_id, policy)
 
+    async def _reindex(self, video_id: str) -> None:
+        """The search index is built again at the next question."""
+        await self.repository.drop_index(video_id)
+        self.mcp_manager.forget(video_id)
+
+    async def policy_changed(self, video_id: str) -> None:
+        """A change between Full and the rest changes what may be searched."""
+        if await self.repository.get_frames_data(video_id):
+            await self._reindex(video_id)
+
     async def list_videos(self, page: int = 1, limit: int = 20,
                           status: Optional[str] = None) -> Tuple[List[VideoMetadata], int]:
         """List videos with pagination"""
@@ -518,6 +528,7 @@ class VideoService:
         # Save frames data
         if result.get("frames"):
             await self.repository.save_frames(video_id, result["frames"])
+            await self._reindex(video_id)
 
         # Cache results
         await self.repository.set_video_results(video_id, result)

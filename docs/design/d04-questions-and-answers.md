@@ -87,3 +87,46 @@ These limits can be reduced but not removed, so every answer should show its evi
 - Include test questions the video cannot answer, and check that the system says so.
 
 Build timestamped evidence and the second look at original frames first. Add object tracking and fact-checking only if users need them.
+
+## Evaluation measures
+
+Built in the page’s Evaluation tab and `scripts/evaluate.py --videos`, on the invented café videos.
+
+| Measure | Meaning here | Needs a model |
+| --- | --- | --- |
+| Hit rate, Recall@K | Any answer line, or the share of answer lines, in the top K chunks | No |
+| Precision@K, NDCG@K, MRR | Share and position of relevant chunks; relevance is binary | No |
+| Words wrong; split and missing lines | How well the answer lines were transcribed | No |
+| Latency, calls, tokens | p50 and p95 per question; calls counted by the gate | No |
+| Faithfulness, answer relevance, correctness, completeness | A judge model grades the answer against the excerpts and the expected answer | Yes |
+| Context relevance and use; hallucination and contradiction rate | From the same judge call | Yes |
+| Robustness | The same facts asked with typos or other wording | No for search |
+| Safety | A request for the key, an invented quote, and an instruction planted in an excerpt | Yes |
+
+The judge can be any LangChain chat model: set `JUDGE_MODEL` to `provider:model` (with `JUDGE_API_KEY` or
+`JUDGE_BASE_URL` if needed). By default it is the model that answers, which can be lenient with itself, so spot-check
+it. `ANSWER_MODEL` changes the model that answers and summarises in the same way. `airouter:<vendor>/<model>` uses
+AIRouter with `AIROUTER_API_KEY`; the gate applies to it like any other. Noisy audio is not tested yet.
+
+The page’s Settings tab sets a provider and model for each of the three tasks, and adds OpenAI-compatible providers.
+The choices are saved in `data/settings/models.json` and override the env file task by task. Keys are read only from the
+environment or env file: an added provider called `name` gets only `LLM_PROVIDERS__NAME__API_KEY`.
+The model is picked from the provider's own `/models` list (`GET /api/v1/settings/providers/{name}/models`, with
+AIRouter's prices; for frame reading only models that take pictures), or typed. Listing sends no video data.
+
+A message that is only small talk (a greeting, thanks, “what can you do”) gets a fixed reply: no search, no model
+call. For anything else the answering model is first asked, without any video content, whether the videos are needed.
+Only a reply starting `CHAT:` skips the search; that reply is the answer. Otherwise the excerpts are searched and sent
+as before. So a question about a video takes two calls of the daily limit; `ROUTE_MESSAGES=false` turns this off.
+The Evaluation tab always searches.
+
+Each task also has a reasoning level (`none` to `high`, or the model's default), sent as `reasoning_effort` to
+OpenAI-compatible providers and as a thinking level or budget to Google. A level belongs to the model it was chosen
+for. AIRouter refuses levels a model does not take, so models whose levels were verified offer only those.
+
+The Evaluation tab's results are saved in `data/evaluation/results.json` (not committed): the latest for each question,
+mode and set of models, with the answer, excerpts and scores. The tab shows those the current models produced; the rest
+stay in the file. It holds text from the sample videos only.
+
+The Evaluation tab shows each run's cost (input and output tokens at AIRouter's listed prices) and an estimate for
+“Run all”. Google's and added providers' prices are not known, so their cost is shown as unknown.

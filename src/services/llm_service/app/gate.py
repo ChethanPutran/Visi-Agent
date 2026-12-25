@@ -16,7 +16,14 @@ from src.shared.storage.repository.catalogue import Catalogue
 logger = get_logger(__name__)
 
 # (video IDs, what kind of data) for the request being made
-_sending: ContextVar[Optional[Tuple[Tuple[str, ...], str]]] = ContextVar("sending", default=None)
+_sending: ContextVar[Optional[Tuple[Tuple[str, ...], str, bool]]] = ContextVar("sending", default=None)
+_usage: ContextVar[Optional["Usage"]] = ContextVar("usage", default=None)
+
+
+class Usage:
+    """Tokens used by the model calls of one request, as the model reports them."""
+
+    tokens = input_tokens = output_tokens = 0
 
 
 class NotAllowed(Exception):
@@ -37,17 +44,27 @@ class OutboundGate:
         metadata = self.catalogue.get_metadata(video_id)
         return metadata is not None and metadata.policy != VideoPolicy.PRIVATE
 
+    def allows_frames(self, video_id: str) -> bool:
+        metadata = self.catalogue.get_metadata(video_id)
+        return metadata is not None and metadata.policy == VideoPolicy.FULL
+
     def remaining(self) -> int:
         return max(self.daily_limit - self.catalogue.calls_today(), 0)
 
     @contextmanager
-    def sending(self, video_ids: Union[str, Sequence[str]], what: str) -> Iterator[None]:
-        """Model calls made inside are for these videos, and send this kind of data."""
+    def sending(self, video_ids: Union[str, Sequence[str]], what: str, full: bool = False) -> Iterator[Usage]:
+        """Model calls made inside are for these videos, and send this kind of data.
+
+        `full` marks frames or sound, which only a video set to Full may send.
+        """
         ids = (video_ids,) if isinstance(video_ids, str) else tuple(video_ids)
-        token = _sending.set((ids, what))
+        token = _sending.set((ids, what, full))
+        used = Usage()
+        usage_token = _usage.set(used)
         try:
-            yield
+            yield used
         finally:
+            _usage.reset(usage_token)
             _sending.reset(token)
 
     def record_call(self) -> None:
@@ -55,12 +72,14 @@ class OutboundGate:
         context = _sending.get()
         if context is None:
             raise NotAllowed("A model call was made without a policy check")
-        video_ids, what = context
+        video_ids, what, full = context
         if not video_ids:
             raise NotAllowed("A model call was made for no video")
         for video_id in video_ids:
             if not self.allows(video_id):
                 raise NotAllowed(f"Video {video_id} is private")
+            if full and not self.allows_frames(video_id):
+                raise NotAllowed(f"Video {video_id} is not set to Full")
         if not self.catalogue.record_call(video_ids, what, self.daily_limit):
             raise DailyLimitReached(f"Daily limit of {self.daily_limit} model calls reached")
         logger.info(f"Sending {what} of video {', '.join(video_ids)} to the model "
@@ -76,3 +95,14 @@ class _GateHandler(BaseCallbackHandler):
 
     def on_chat_model_start(self, *args: Any, **kwargs: Any) -> None:
         self.gate.record_call()
+
+    def on_llm_end(self, response: Any, **kwargs: Any) -> None:
+        used = _usage.get()
+        if used is None:
+            return
+        for generation in (g for of_prompt in response.generations for g in of_prompt):
+            reported = getattr(getattr(generation, "message", None), "usage_metadata", None)
+            if reported:
+                used.tokens += reported["total_tokens"]
+                used.input_tokens += reported["input_tokens"]
+                used.output_tokens += reported["output_tokens"]

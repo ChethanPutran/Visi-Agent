@@ -14,7 +14,7 @@ PAGE = """<!DOCTYPE html><meta charset="utf-8">
 <script>
 window.onload = null;
 const file = new File(["x"], "talk.mp4", {type: "video/mp4"});
-Object.defineProperty(document.getElementById("videoFile"), "files", {value: [file]});
+Object.defineProperty(document.getElementById("videoFile"), "files", {value: [file], configurable: true});
 let calls, reply, answer;
 window.fetch = async (url, options = {}) => {
   calls.push(`${options.method || "GET"} ${url.split("/videos/")[1]}`);
@@ -38,6 +38,19 @@ const similar = {video_id: "new", duplicate: false, similar_video_id: "old", sim
     keepBoth: await run(200, similar, false),
     failed: await run(500, {detail: "disk full"}),
   };
+  // Three files at once: the second fails, the others still go through
+  Object.defineProperty(document.getElementById("videoFile"), "files", {
+    value: ["a.mp4", "b.mp4", "c.mp4"].map(name => new File(["x"], name, {type: "video/mp4"}))});
+  const replies = [{status: 200, body: {video_id: "a"}}, {status: 500, body: {detail: "disk full"}},
+                   {status: 200, body: {video_id: "c"}}];
+  calls = [];
+  window.fetch = async () => {
+    const next = replies.shift();
+    calls.push("POST upload");
+    return {ok: next.status === 200, json: async () => next.body};
+  };
+  await uploadVideo();
+  results.several = calls;
   document.getElementById("result").textContent = JSON.stringify(results);
 })();
 </script>"""
@@ -64,6 +77,7 @@ def calls(tmp_path_factory: pytest.TempPathFactory) -> dict:
     ("useExisting", ["POST upload", "confirm", "DELETE new", "select old"]),
     ("keepBoth", ["POST upload", "confirm", "select new"]),
     ("failed", ["POST upload", "alert Upload failed: disk full"]),
+    ("several", ["POST upload", "POST upload", "alert b.mp4: Upload failed: disk full", "POST upload", "select c"]),
 ])
 def test_upload(calls: dict, case: str, expected: list[str]) -> None:
     assert calls[case] == expected

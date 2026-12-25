@@ -15,6 +15,9 @@ class Llm:
     def __init__(self, catalogue) -> None:
         self.catalogue, self.calls = catalogue, 0
 
+    def forget(self, video_id: str) -> None:
+        pass
+
     async def generate_summary(self, video_id: str, transcript: dict, frames_data: list | None = None) -> str | None:
         if self.catalogue.get_metadata(video_id).policy == "private":
             return None

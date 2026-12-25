@@ -15,7 +15,7 @@ from src.services.api_gateway.app.schemas.video_schemas import VideoStatus
 from src.shared.config.settings import settings
 from src.shared.storage.base.base_cache import CacheProvider
 from src.shared.storage.base.base_vector_store import VectorStore, VectorStoreProvider
-from src.shared.contracts.video_metadata import VideoMetadata
+from src.shared.contracts.video_metadata import VideoMetadata, VideoPolicy
 from src.shared.storage.base.base_storage import StorageProvider
 from src.shared.storage.repository.catalogue import Catalogue
 from src.shared.logging.logger import get_logger
@@ -379,25 +379,48 @@ class VideoRepository:
             success = success and await self.storage.delete_file(file_info['path'])
         return success
     
-    async def index_transcript(self, video_id: str, transcript: Dict[str, Any]) -> None:
+    async def index_transcript(self, video_id: str, transcript: Dict[str, Any], window: int = 2) -> None:
         """Build the search index for a video from its transcript segments.
 
         Each entry is two neighbouring segments, because an answer is often split between them or only makes sense
-        with its neighbour.
+        with its neighbour. `window` is only changed to compare other sizes in scripts/evaluate.py.
         """
         lines = [[number, segment["start"], segment["end"], segment["text"].strip()] for number, segment in enumerate(
             s for s in transcript.get("segments", []) if s.get("text", "").strip())]
-        if not lines:
+        shown = await self._shown(video_id)
+        if not lines and not shown:
             raise ValueError(f"No speech found in the transcript of video {video_id}")
         documents = []
-        for first in range(max(len(lines) - 1, 1)):
-            pair = lines[first:first + 2]
+        for first in range(max(len(lines) - window + 1, 1) if lines else 0):
+            pair = lines[first:first + window]
             documents.append(Document(
                 page_content=" ".join(line[3] for line in pair),
                 metadata={"type": "transcript", "index": INDEX_VERSION, "start": pair[0][1], "end": pair[-1][2],
                           "lines": pair}))
+        for number, entry in enumerate(shown):
+            # Numbers far apart, so that a description is never joined to speech or to another scene
+            line = [1_000_000 + 2 * number, entry["start"], entry["end"], f"(seen) {entry['description']}"]
+            documents.append(Document(
+                page_content=entry["description"],
+                metadata={"type": "visual", "index": INDEX_VERSION, "start": line[1], "end": line[2],
+                          "lines": [line]}))
         if not await self.vector_store.create_vector_from_documents(documents, video_id):
             raise RuntimeError(f"Could not build the search index for video {video_id}")
+
+    async def _shown(self, video_id: str) -> List[Dict[str, Any]]:
+        """Frame descriptions to search beside the speech. Only while the video is set to Full, so that lowering
+        the setting stops them being sent with later questions.
+        """
+        if self.storage is None or self.catalogue is None:
+            return []
+        metadata = self.catalogue.get_metadata(video_id)
+        if metadata is None or metadata.policy != VideoPolicy.FULL:
+            return []
+        return [entry for entry in await self.get_frames_data(video_id) or [] if entry.get("description")]
+
+    async def drop_index(self, video_id: str) -> None:
+        """Remove the search index, so that it is built again from what may be used now."""
+        await self.vector_store.delete_all(video_id)
 
     async def get_vector_store(self, video_id: str) -> VectorStore:
         """Get the standardized path for the vector store index file"""
