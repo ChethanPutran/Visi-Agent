@@ -649,6 +649,7 @@ async function handleSendMessage() {
         const data = await res.json();
         const problem = typeof data.detail === "string" ? data.detail : "No response received.";
         contentDiv.innerText = data.answer || problem;
+        showEvidence(contentDiv, data.sources || []);
     } catch (e) { contentDiv.innerText = "Error connecting to Visi-Agent."; }
 }
 
@@ -672,6 +673,35 @@ function appendMessage(text, isAi) {
     container.appendChild(wrapper);
     container.scrollTop = container.scrollHeight;
     return wrapper;
+}
+
+// The parts of the videos the answer was given, each with the picture from the middle of it
+function showEvidence(content, sources) {
+    if (!sources.length) return;
+    const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+    const list = document.createElement("div");
+    list.className = "evidence";
+    const label = document.createElement("p");
+    label.textContent = "Parts the answer was given";
+    list.appendChild(label);
+    for (const { video_id, start, end } of sources.slice(0, 6)) {
+        const picture = `${API_BASE}/videos/${encodeURIComponent(video_id)}/frame?at=${(start + end) / 2}`;
+        const link = document.createElement("a");
+        link.href = picture;
+        link.target = "_blank";
+        link.rel = "noopener";
+        const image = document.createElement("img");
+        image.src = picture;
+        image.alt = "";
+        image.loading = "lazy";
+        image.onerror = () => image.remove(); // a video with sound only has no picture
+        const name = VIDEO_ID ? "" : ALL_VIDEOS.find(v => v.id === video_id)?.filename;
+        const caption = document.createElement("span");
+        caption.textContent = `${name ? `${name} ` : ""}${clock(start)}–${clock(end)}`;
+        link.append(image, caption);
+        list.appendChild(link);
+    }
+    content.appendChild(list);
 }
 
 function resetChat() {

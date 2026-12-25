@@ -2,7 +2,7 @@
 
 Purpose: decide how multi-video, event and voice questions work, and how answers show evidence and limits (R8, R16, R17).
 
-Status: multi-video questions, the Evaluation tab, per-task models and message routing built; event and voice questions are design
+Status: multi-video questions, the Evaluation tab, per-task models and message routing and timestamped evidence built; event and voice questions are design
 
 ## Multi-video questions (R8)
 
@@ -86,6 +86,10 @@ These limits can be reduced but not removed, so every answer should show its evi
 - Show the timestamp and frame behind each answer.
 - Say “likely”, “about” or “I can’t tell” when evidence is weak.
 - Include test questions the video cannot answer, and check that the system says so.
+
+Built: each answer returns the excerpts it was given (`sources`: video, start, end), and the page shows up to six, each
+with the frame from the middle of it (`GET /api/v1/videos/{id}/frame?at=seconds`). These are what the model was given, not
+proof of what it relied on. They are not saved with the chat.
 
 Build timestamped evidence and the second look at original frames first. Add object tracking and fact-checking only if users need them.
 

@@ -28,7 +28,8 @@ class LocalAgent:
         return f"**{self.note}** The transcript begins:\n\n{start or 'No speech.'}"
 
     async def chat(self, question: str, chat_history: List[dict]) -> dict:
-        return {"answer": self._answer(question)}
+        found = self.search_tool_instance.excerpts(question) if self.search_tool_instance else []
+        return {"answer": self._answer(question), "sources": found}
 
     async def query_video(self, question: str) -> dict:
         return {"answer": self._answer(question)}
