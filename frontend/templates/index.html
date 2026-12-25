@@ -247,6 +247,10 @@
                         <label class="cite-toggle" title="For what happened: who, what, where, when, why and how">
                             <input type="checkbox" id="citeSources"> Name the source of each claim
                         </label>
+                        <label class="cite-toggle" title="Use headphones, so that a playing video is not heard">
+                            <input type="checkbox" id="handsFree" onchange="toggleHandsFree(this.checked)">
+                            Hands-free: say “computer” and your question
+                        </label>
                         <p class="input-footer">AI can provide incorrect information. Verify key facts.</p>
                     </div>
                 </div>
@@ -284,5 +288,6 @@
     <script src="/static/js/settings.js"></script>
     <script src="/static/js/people.js"></script>
     <script src="/static/js/live.js"></script>
+    <script src="/static/js/handsfree.js"></script>
 </body>
 </html>

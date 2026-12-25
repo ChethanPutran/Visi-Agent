@@ -66,7 +66,8 @@ Requirements are never removed; work that does not fit this project stays under 
   model calls, the daily limit, Reprocess and a connecting screen (PR #12).
 
 ## Future work
-17. [ ] Live video, R12, and hands-free voice, R17 ([D07](docs/design/d07-live-and-motion.md)).
+17. [x] Live video, R12, and hands-free voice, R17 ([D07](docs/design/d07-live-and-motion.md)). Still to do: a real camera
+    and microphone, overlapping pieces, network cameras.
 18. [ ] Tracking and fault detection, R15.
 19. [ ] Trajectory prediction, R14.
 20. [ ] Live work assistant, R20.

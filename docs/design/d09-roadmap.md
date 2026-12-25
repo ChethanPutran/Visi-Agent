@@ -2,7 +2,7 @@
 
 Purpose: order the work, say when each step is done, and list what is still undecided.
 
-Status: steps 1 to 6 done; step 7 partly (frames of Full videos and sounds, answers not measured); steps 9 and 10 built, not tried on real footage; step 8 done, with no recorded measurement of the answers from frames
+Status: steps 1 to 6 done; step 7 partly (frames of Full videos and sounds, answers not measured); steps 9 and 10 built, not tried on real footage; step 8 done, with no recorded measurement of the answers from frames; steps 11 to 17 built, not tried on real footage
 
 ## Roadmap and open questions
 
