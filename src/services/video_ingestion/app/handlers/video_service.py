@@ -15,6 +15,7 @@ from src.shared.contracts.video_metadata import VideoMetadata
 from src.services.api_gateway.app.schemas.video_schemas import VideoStatus
 from src.services.video_processing.app.contracts.schemas import (
     ProcessingStage, ProcessingStageInfo, SceneDescription, VideoDetails, VideoProcessingStatus)
+from src.shared.config.settings import settings
 from src.shared.logging.logger import get_logger
 from src.services.video_processing.app.processors.video_pipeline import VideoPipeline
 from src.services.video_processing.app.processors.media import NotAVideo, measure
@@ -38,6 +39,16 @@ class VideoBusy(Exception):
 
 class SameVideo(Exception):
     """The new file is the one the video already has."""
+
+
+class UploadTooLarge(Exception):
+    """The file is larger than the limit. The message says what the limit is."""
+
+
+def _check_size(file: UploadFile) -> None:
+    if file.size is not None and file.size > settings.MAX_UPLOAD_MB * 1024 * 1024:
+        raise UploadTooLarge(f"The file is larger than {settings.MAX_UPLOAD_MB} MB, the largest allowed. "
+                             "Trim or shrink it, or raise MAX_UPLOAD_MB.")
 
 
 class VideoService:
@@ -361,6 +372,7 @@ class VideoService:
 
         A re-encoded copy is stored, and reported so that the user can decide which to keep.
         """
+        _check_size(file)
         video_id = str(uuid.uuid4())
 
         try:
@@ -395,6 +407,7 @@ class VideoService:
 
         Processing it afterwards redoes only what differs from the version before.
         """
+        _check_size(file)
         async with self._uploading:
             old = await self.repository.get_video_metadata(video_id)
             if not old:
