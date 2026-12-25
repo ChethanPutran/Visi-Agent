@@ -68,3 +68,16 @@ def test_the_frame_with_most_detail_is_chosen(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(module, "frame_at", lambda path, at, width: b"x" * (50 if 4 < at < 6 else 10))
 
     assert sharpest_frame("clip.mp4", 0, 12)[0] == 5.0
+
+
+def test_the_scene_with_text_is_looked_in_first() -> None:
+    from src.services.llm_service.app.recreate import span_with_text
+
+    scenes = [{"start": 0, "end": 57, "on_screen_text": ""}, {"start": 57, "end": 60, "on_screen_text": "TOTAL 486"},
+              {"start": 60, "end": 70, "on_screen_text": "OPEN"}]
+
+    # the scene with the most text in the part, without its last second, which may already show the next
+    assert span_with_text(scenes, 55, 62) == (57, 59)
+    assert span_with_text(scenes, 58, 58.5) == (58, 58.5)  # never outside the part
+    assert span_with_text(scenes, 59.5, 59.8) == (59.5, 59.5)
+    assert span_with_text(scenes, 10, 20) == (10, 20)  # no text: the whole part
