@@ -125,10 +125,11 @@ async def get_video_details(video_id: str, video_service: VideoService = Depends
 async def get_video_frame(
     video_id: str,
     at: float = Query(..., ge=0, allow_inf_nan=False, description="Time in seconds"),
+    width: int = Query(480, ge=64, le=1920, description="The widest the picture may be"),
     video_service: VideoService = Depends(get_video_service)
 ):
     """The picture at a time in the video, to show what an answer relies on"""
-    picture = await video_service.get_frame(video_id, at)
+    picture = await video_service.get_frame(video_id, at, width)
     if picture is None:
         raise HTTPException(status_code=404, detail="There is no picture of this video at that time")
     return Response(picture, media_type="image/jpeg")

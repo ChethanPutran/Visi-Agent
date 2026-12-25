@@ -999,6 +999,11 @@ body {
 .evidence img { width: 160px; border-radius: 6px; border: 1px solid var(--border-color); }
 .evidence button { align-self: flex-start; cursor: pointer; }
 .evidence video { flex-basis: 100%; max-width: 640px; border-radius: 6px; }
+.evidence > div { display: flex; flex-direction: column; gap: 4px; }
+.original-frame img { display: block; max-width: 100%; margin-top: 8px; border-radius: 6px; border: 1px solid var(--border-color); }
+.diagram { overflow-x: auto; background: #fff; border-radius: 6px; padding: 8px; }
+.message-content table { border-collapse: collapse; }
+.message-content th, .message-content td { border: 1px solid var(--border-color); padding: 4px 8px; }
 .btn-replace { background: none; border: none; color: inherit; opacity: 0.6; cursor: pointer; }
 .btn-replace:hover { opacity: 1; }
 
