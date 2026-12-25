@@ -34,7 +34,8 @@ Requirements are never removed; work that does not fit this project stays under 
    - [ ] Measure the answers from frames. Closed by the owner without a recorded measurement.
 
 ## Release 2
-9. [ ] Partial re-indexing, R6 ([D03](docs/design/d03-duplicates-and-versions.md)).
+9. [x] Partial re-indexing, R6 ([D03](docs/design/d03-duplicates-and-versions.md)).
+   - [ ] Try it on real edited footage.
 10. [ ] Version comparison, R7.
 11. [ ] Content recreation, R11 ([D05](docs/design/d05-visual-and-sound.md)).
 12. [ ] Event questions with source labels, R16 ([D04](docs/design/d04-questions-and-answers.md)).

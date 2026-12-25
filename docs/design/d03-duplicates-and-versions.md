@@ -2,7 +2,7 @@
 
 Purpose: decide how repeated and edited videos are recognised, reprocessed and compared (R5, R6, R7).
 
-Status: duplicate detection built; partial re-indexing and versions are design
+Status: duplicate detection and partial re-indexing built; version comparison is design
 
 ## Duplicates, edited videos and versions
 
@@ -50,6 +50,12 @@ Built so far: chunks and their fingerprints. On re-encoded copies of two test vi
 15% of bits and unrelated ones in at least 36%, so a threshold near 25% fits. Check it on more footage before relying on
 it. A stretch with no pause or scene change is cut by length, so an edit inside it can also change the chunks after it.
 - Refresh the summary after any change (one Gemini call, if the policy allows it).
+
+Built: **Replace video** in the library (`POST /api/v1/videos/{id}/replace`) keeps the video's ID, sets the old file and
+everything found in it aside under `data/versions/{id}/`, and clears its chat. Processing then matches speech and picture
+chunks in order, wherever they moved to, and transcribes, listens to and describes only the changed stretches, hearing 3
+seconds beyond each. The summary is made again. It has been tested on generated clips with a stand-in for Whisper, not on
+real edited footage. There is no version manifest or time-offset record yet: each version keeps its own results.
 
 ### Version comparison (R7)
 

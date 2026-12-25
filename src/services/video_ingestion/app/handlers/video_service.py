@@ -31,6 +31,14 @@ class Upload:
     similar: Optional[VideoMetadata] = None  # a video this one looks like a re-encoded copy of
 
 
+class VideoBusy(Exception):
+    """The video is being processed, so its file cannot be changed now."""
+
+
+class SameVideo(Exception):
+    """The new file is the one the video already has."""
+
+
 class VideoService:
     def __init__(self, repository: VideoRepository, queue_provider: QueueService, mcp_service: LLMService,
                  pipeline: VideoPipeline, chunker: Callable[[str], List[Chunk]] = build_chunks):
@@ -267,7 +275,8 @@ class VideoService:
                     transcript=saved_transcript,
                     summary=saved_summary,
                     on_transcript=save_transcript,
-                    on_summary=save_summary
+                    on_summary=save_summary,
+                    **await self._previous_version(video_id)
                 )
 
             # 3. Save Results
@@ -283,6 +292,7 @@ class VideoService:
                                           data={"current_stage": ProcessingStage.INDEXING,
                                                 "message": "Splitting into chunks..."})
                 await self.ensure_chunks(video_id)
+                await self.repository.finish_version(video_id)
 
             # MCP Integration
             if auto_load_mcp and result.get("success"):
@@ -307,6 +317,13 @@ class VideoService:
                 data={"error": str(e), "current_stage": "failed"}
             )
             raise e
+
+    async def _previous_version(self, video_id: str) -> Dict[str, Any]:
+        """What the pipeline needs to reuse the replaced version, if this video has just been replaced."""
+        previous = await self.repository.get_pending_version(video_id)
+        if not previous:
+            return {}
+        return {"previous": previous, "chunks": self.repository.catalogue.get_chunks(video_id)}
 
     async def _require_video(self, video_id: str) -> None:
         """Stop a deleted video from getting new files."""
@@ -355,6 +372,38 @@ class VideoService:
         except Exception as e:
             logger.error(f"Error uploading video: {str(e)}")
             raise
+
+    async def replace_video(self, video_id: str, file: UploadFile) -> Optional[VideoMetadata]:
+        """Put an edited file in place of a video's, keeping its ID. Returns None if there is no such video.
+
+        Processing it afterwards redoes only what differs from the version before.
+        """
+        async with self._uploading:
+            old = await self.repository.get_video_metadata(video_id)
+            if not old:
+                return None
+            status = await self.get_video_status(video_id)
+            if status and (status.status == VideoStatus.PROCESSING or status.current_stage == ProcessingStage.QUEUED):
+                raise VideoBusy("This video is being processed. Replace it when that has finished.")
+            await self.ensure_chunks(video_id)  # of the old file, while it is still there
+
+            upload_id = str(uuid.uuid4())
+            path = await self.repository.save_video(file, upload_id)
+            try:
+                content_hash = await self.repository.hash_video(path)
+                if content_hash == old.content_hash:
+                    raise SameVideo("This is the file the video already has.")
+                chunks = await asyncio.to_thread(self.chunker, path)  # fails here if it is not a video
+                new = await self.pipeline.get_metadata(path, video_id, file)
+                new.content_hash, new.policy, new.upload_time = content_hash, old.policy, old.upload_time
+                await self.repository.replace_video(new, path, chunks, CHUNKER_VERSION)
+            finally:
+                if os.path.exists(path):
+                    os.remove(path)
+            await self.repository.remove_video_status(video_id)
+            if self.mcp_manager:
+                self.mcp_manager.forget(video_id)
+            return new
 
     def _find_copy(self, video_id: str) -> Optional[VideoMetadata]:
         """The earliest other video that this one looks like a copy of."""

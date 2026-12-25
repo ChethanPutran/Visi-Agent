@@ -21,7 +21,7 @@ Duplicate detection (R5) and multi-video questions (R8) are built, and visual qu
 | R3 | Processing history and events survive a page refresh | Working |
 | R4 | Any video in the library can be selected | Working |
 | R5 | Recognise a video that was already uploaded | Working |
-| R6 | Reprocess only the changed parts of an edited video | Release 2 |
+| R6 | Reprocess only the changed parts of an edited video | Release 2; a replaced video redoes only what changed, not yet tried on real footage |
 | R7 | Say what changed from an earlier version | Release 2 |
 | R8 | Answer questions across several videos | Working; no follow-ups yet |
 | R9 | Answer visual questions | Release 1; frames of Full videos are described and searched, answers show their times and frames and can be checked against the frames; not yet measured |

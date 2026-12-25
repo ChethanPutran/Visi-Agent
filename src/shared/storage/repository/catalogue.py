@@ -149,6 +149,11 @@ class Catalogue:
             db.execute("INSERT OR REPLACE INTO summary_cache (video_id, key, summary) VALUES (?, ?, ?)",
                        (video_id, key, summary))
 
+    def forget_summary(self, video_id: str) -> None:
+        """Drop the kept summary, when the video it describes has changed."""
+        with closing(self._connect()) as db, db:
+            db.execute("DELETE FROM summary_cache WHERE video_id = ?", (video_id,))
+
     def find_by_hash(self, content_hash: str) -> List[VideoMetadata]:
         """Videos with exactly this file content, earliest first."""
         with closing(self._connect()) as db:

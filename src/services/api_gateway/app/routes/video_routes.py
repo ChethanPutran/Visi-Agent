@@ -11,7 +11,7 @@ from src.services.video_processing.app.contracts.schemas import ProcessingStage,
 from src.services.video_processing.app.contracts.schemas import VideoDetails
 from src.shared.contracts.video_metadata import VideoMetadata, VideoPolicy
 from src.shared.logging.logger import get_logger
-from src.services.video_ingestion.app.handlers.video_service import VideoService
+from src.services.video_ingestion.app.handlers.video_service import SameVideo, VideoBusy, VideoService
 from src.services.api_gateway.app.dependencies.services import get_video_service
 
 
@@ -73,6 +73,29 @@ async def upload_video(
     except Exception as e:
         logger.error(f"Error uploading video: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/{video_id}/replace", response_model=VideoMetadata)
+async def replace_video(
+    video_id: str,
+    file: UploadFile = File(...),
+    enable_vision_analysis: bool = Form(True),
+    video_service: VideoService = Depends(get_video_service)
+):
+    """Replace a video with an edited version and process what changed"""
+    if not (file.content_type or "").startswith("video/"):
+        raise HTTPException(status_code=400, detail="File must be a video")
+    try:
+        metadata = await video_service.replace_video(video_id, file)
+    except (VideoBusy, SameVideo) as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except (RuntimeError, ValueError) as e:
+        logger.warning(f"Could not replace video {video_id}: {e}")
+        raise HTTPException(status_code=400, detail="Could not read that file as a video")
+    if metadata is None:
+        raise HTTPException(status_code=404, detail="Video not found")
+    await video_service.add_video_to_queue(video_id, enable_vision_analysis)
+    return metadata
 
 
 @router.get("/{video_id}/details", response_model=VideoDetails)

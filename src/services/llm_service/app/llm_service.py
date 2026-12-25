@@ -413,10 +413,12 @@ class LLMService:
         """Whether frames of this video would be sent to be described."""
         return bool(vision_model_name()) and not self._mock and self.gate.allows_frames(video_id)
 
-    async def describe_frames(self, video_id: str, video_path: str) -> List[Dict[str, Any]]:
+    async def describe_frames(self, video_id: str, video_path: str, kept: Optional[List[Dict[str, Any]]] = None,
+                              spans: Optional[List[Tuple[float, float]]] = None) -> List[Dict[str, Any]]:
         """What is shown in the video, scene by scene. Empty if frames of this video may not be sent.
 
-        Descriptions already saved are used again, so that processing again costs nothing.
+        Descriptions already saved are used again, so that processing again costs nothing. For an edited video,
+        `kept` are descriptions carried over from the version before, and only scenes starting in `spans` are sent.
         """
         if not self.reads_frames(video_id):
             return []
@@ -425,11 +427,13 @@ class LLMService:
             return saved
 
         found = await asyncio.to_thread(scenes, video_path)
+        if spans is not None:
+            found = [scene for scene in found if any(start <= scene.start < end for start, end in spans)]
         model = chat_model(vision_model_name(), [self.gate.handler], reasoning=models.reasoning_level("vision"))
         described: List[Dict[str, Any]] = []
         for first in range(0, len(found), vision.FRAMES_PER_REQUEST):
             described += await self._describe_batch(model, video_id, found[first:first + vision.FRAMES_PER_REQUEST])
-        return described
+        return sorted((kept or []) + described, key=lambda entry: entry["start"])
 
     async def _describe_batch(self, model: Any, video_id: str, batch: List[Any]) -> List[Dict[str, Any]]:
         """Ask once; if the reply cannot be read, ask once more in two halves, which are easier to answer."""
