@@ -338,7 +338,7 @@ class LLMService:
                 return {"success": False, "error": response["error"]}
 
         found = await asyncio.to_thread(search_across, stores, question)
-        answer = f"{note} Closest parts of the transcripts:\n\n{self._labelled(found, names)}"
+        answer = f"{note} Closest parts of the transcripts, which may not answer the question:\n\n{self._labelled(found, names)}"
         return self._across_result(answer, found, names, [], unprocessed, from_model=False)
 
     async def search_videos(self, question: str, video_ids: List[str]) -> List[Dict[str, Any]]:

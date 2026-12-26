@@ -38,4 +38,4 @@ class LocalAgent:
     def _answer(self, question: str) -> str:
         if not self.search_tool_instance:
             return f"{self.note} No video is selected."
-        return f"{self.note} Closest parts of the transcript:\n\n{self.search_tool_instance.search(question)}"
+        return f"{self.note} Closest parts of the transcript, which may not answer the question:\n\n{self.search_tool_instance.search(question)}"
