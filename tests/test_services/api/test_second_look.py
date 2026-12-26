@@ -73,6 +73,7 @@ def test_frames_of_a_full_video_are_sent_and_the_answer_is_saved(app: tuple) -> 
     history = api.get(f"/history/{BREAD}").json()["history"]
     assert [m["content"] for m in history] == ["what is shown", "A test card."]
     assert history[1]["sources"] == [{"video_id": BREAD, "start": 0, "end": 10}]
+    assert history[1]["looked"]  # only such an answer is labelled as read from the frames again
 
     # No longer Full: what was read from the frames stays out of what a model is given
     repo.catalogue.set_policy(BREAD, VideoPolicy.TEXT)

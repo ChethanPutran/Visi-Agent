@@ -13,6 +13,7 @@ multi_video_prompt = ChatPromptTemplate.from_messages([
                "the name of its video and its time. Say which video each fact comes from. If the excerpts do not "
                "answer the question, say that the videos do not say. If the message is not about the videos (small "
                "talk, or a question about you), answer it briefly and do not use the excerpts."),
+    MessagesPlaceholder(variable_name="history", optional=True),  # what was asked and answered before
     ("human", "Excerpts:\n{excerpts}\n\nQuestion: {question}")
 ])
 

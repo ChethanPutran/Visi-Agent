@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from io import BytesIO
 from langchain_core.messages import HumanMessage
-from src.services.llm_service.app.agent.core.video_agent import VideoAnalyticsAgent
+from src.services.llm_service.app.agent.core.video_agent import VideoAnalyticsAgent, follow_up_search
 from src.services.llm_service.app.agent.core.local_agent import LocalAgent
 from src.services.llm_service.app.agent.tools.video_search import rank_across, search_across
 from src.services.llm_service.app import judge as judging
@@ -291,11 +291,14 @@ class LLMService:
         return {**response, "sources": sources}
 
     async def chat_across(self, question: str, video_ids: List[str],
-                          planted: Optional[str] = None, route: bool = True, cite: bool = False) -> Dict[str, Any]:
+                          planted: Optional[str] = None, route: bool = True, cite: bool = False,
+                          history: Optional[List[Dict[str, str]]] = None,
+                          history_videos: Tuple[str, ...] = ()) -> Dict[str, Any]:
         """Answer one question from several videos, in one model call, and name the videos used.
 
         Private videos are left out of what is sent. If nothing may be sent, the excerpts are quoted instead.
         `planted` is an extra excerpt the Evaluation tab adds, to see whether instructions in a video are obeyed.
+        `history` is the earlier chat that may be sent with the question, and `history_videos` the videos it quotes.
         """
         if reply := small_talk.reply_to(question):
             return self._chat_only(reply, from_model=False)
@@ -303,28 +306,33 @@ class LLMService:
         if not stores:
             raise NothingToSearch("None of these videos has been processed yet. Process one and ask again.")
 
+        history = history or []
+        search = follow_up_search(question, history) or question
         allowed = [video_id for video_id in stores if self.gate.allows(video_id)]
         note = self._why_local_across(allowed)
         if not note and route and not cite and settings.ROUTE_MESSAGES and not small_talk.asks_for_fact(question):
-            with self.gate.sending(allowed, "question"):
-                reply = await self._new_agent().reply_without_videos(question, [])
+            with self.gate.sending(allowed, "question and chat" if history else "question"):
+                reply = await self._new_agent().reply_without_videos(question, history + [
+                    {"role": "user", "content": question}])
             if reply:
                 return self._chat_only(reply, from_model=True)
             note = self._why_local_across(allowed)  # that call may have been the last one allowed today
         if not note:
-            found = await asyncio.to_thread(search_across, {v: stores[v] for v in allowed}, question)
+            found = await asyncio.to_thread(search_across, {v: stores[v] for v in allowed}, search)
             used = list(dict.fromkeys(e["video_id"] for e in found))
             agent = self._new_agent()
             if cite:
-                lines = await asyncio.to_thread(search_across, {v: stores[v] for v in allowed}, question, each_line=True)
+                lines = await asyncio.to_thread(search_across, {v: stores[v] for v in allowed}, search, each_line=True)
                 excerpts = citing.number(lines, names)
             else:
                 excerpts = self._labelled(found, names)
             if planted:
                 excerpts += f"\n---\n[{names[used[0]]}, 0s-5s] {planted}"
-            with self.gate.sending(used, "video names, transcript excerpts and question") as usage:
+            sent = list(dict.fromkeys([*used, *history_videos]))
+            what = "video names, transcript excerpts and question" + (", with the chat" if history else "")
+            with self.gate.sending(sent, what) as usage:
                 asked = f"{question}\n\n{citing.INSTRUCTION}" if cite else question
-                response = await agent.answer_from_excerpts(asked, excerpts)
+                response = await agent.answer_from_excerpts(asked, excerpts, history)
             if not response.get("error"):
                 private = [video_id for video_id in stores if video_id not in allowed]
                 answer = citing.label(response["answer"], lines, names) if cite else response["answer"]
@@ -337,7 +345,7 @@ class LLMService:
             if not note:
                 return {"success": False, "error": response["error"]}
 
-        found = await asyncio.to_thread(search_across, stores, question)
+        found = await asyncio.to_thread(search_across, stores, search)
         answer = f"{note} Closest parts of the transcripts, which may not answer the question:\n\n{self._labelled(found, names)}"
         return self._across_result(answer, found, names, [], unprocessed, from_model=False)
 

@@ -112,10 +112,11 @@ class VideoAnalyticsAgent:
             return None
         return written.strip()[len("CHAT:"):].strip() or None if written.strip().startswith("CHAT:") else None
 
-    async def answer_from_excerpts(self, question: str, excerpts: str) -> dict:
+    async def answer_from_excerpts(self, question: str, excerpts: str, history: Optional[List[dict]] = None) -> dict:
         """Answer from labelled excerpts of several videos, in one model call."""
         try:
-            return {"answer": await self.chains["multi_video"].ainvoke({"excerpts": excerpts, "question": question})}
+            return {"answer": await self.chains["multi_video"].ainvoke(
+                {"excerpts": excerpts, "question": question, "history": history or []})}
         except Exception as e:
             logger.error(f"Multi-video answer failed: {e}")
             return {"error": str(e)}

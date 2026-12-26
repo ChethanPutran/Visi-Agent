@@ -2,14 +2,17 @@ import asyncio
 import base64
 from collections import defaultdict
 from datetime import datetime
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Tuple
 
 from src.shared.storage.repository.chat_repository import ChatRepository
 from src.shared.logging.logger import get_logger
 from src.services.llm_service.app.llm_service import LLMService, UnknownVideo
+from src.services.llm_service.app import small_talk
+from src.shared.storage.repository.video_repository import LIBRARY_CHAT
 
 logger = get_logger(__name__)
 
+EXCHANGES = 5  # how much of the chat across videos is sent with a question
 NOT_BUILT = "This kind of query is not built yet (ISS-0014). Ask your question with /api/v1/query/ask."
 
 class QueryService:
@@ -110,7 +113,9 @@ class QueryService:
             await self._require_video(video_id)
         result = await self.llm_service.look(question, sources)
         if video_id:
-            await self._save_exchange(video_id, question, self._reply(result["answer"], result["sources"], frames=True))
+            reply = self._reply(result["answer"], result["sources"], frames=True)
+            # `frames` holds the answer back; `looked` says on the page that the frames were read again
+            await self._save_exchange(video_id, question, {**reply, "looked": True})
         return result
 
     async def find_item(self, video_id: str, at: float, box: dict) -> dict:
@@ -184,8 +189,45 @@ class QueryService:
 
     async def query_multiple_videos(self, video_ids: List[str], question: str,
                                     cite: bool = False) -> Dict[str, Any]:
-        """Answer across videos. No chat history is sent or kept: it could quote a video that is private."""
-        result = await self.llm_service.chat_across(question, video_ids, cite=cite)
+        """Answer across videos, with the earlier questions and answers that may still be sent."""
+        saved = await self.get_library_history()
+        asked = [{"role": "user", "content": m["content"]} for m in saved if m["role"] == "user"]
+        quoted: Tuple[str, ...] = ()
+        if answer := small_talk.asked_before(question, asked + [{"role": "user", "content": question}]):
+            result = {"success": True, "answer": answer, "videos_used": [], "sources": []}
+        else:
+            history, quoted = self._library_for_model(video_ids, saved)
+            result = await self.llm_service.chat_across(question, video_ids, cite=cite,
+                                                        history=history, history_videos=quoted)
         if result.get("error"):
             raise RuntimeError(result["error"])
+        sources = result.get("sources", [])
+        from_model = result.get("from_model", False)
+        # An answer may repeat what the history said, so it counts that history's videos as its own
+        videos = dict.fromkeys([*(e["video_id"] for e in sources), *(quoted if from_model else ())])
+        reply = {**self._reply(result["answer"], sources), "videos": list(videos),
+                 "said": result.get("reply", result["answer"]), "from_model": from_model}
+        async with self._writing[LIBRARY_CHAT]:
+            await self.repository.save_chat_history(
+                LIBRARY_CHAT, await self.get_library_history() + [{"role": "user", "content": question}, reply])
         return result
+
+    def _library_for_model(self, video_ids: List[str], saved: list) -> Tuple[list, Tuple[str, ...]]:
+        """The last few exchanges a model may see, and the videos they quote.
+
+        Only what a model wrote, from videos that are among those asked about and may still be sent. Quoted
+        transcripts are never included.
+        """
+        gate = self.llm_service.gate
+        kept: list = []
+        for question, reply in zip(saved[::2], saved[1::2]):
+            videos = reply.get("videos", [])
+            if (reply.get("from_model") and set(videos) <= set(video_ids) and all(map(gate.allows, videos))
+                    and (not reply.get("frames") or all(map(gate.allows_frames, videos)))):
+                kept.append((question, reply))
+        kept = kept[-EXCHANGES:]
+        messages = [{"role": m["role"], "content": m.get("said", m["content"])} for pair in kept for m in pair]
+        return messages, tuple(dict.fromkeys(video for _, reply in kept for video in reply.get("videos", [])))
+
+    async def get_library_history(self) -> list:
+        return await self.repository.get_chat_history(LIBRARY_CHAT) or []
