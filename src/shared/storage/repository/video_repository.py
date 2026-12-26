@@ -416,6 +416,7 @@ class VideoRepository:
             f"sounds/{video_id}.json",
             f"recreations/{video_id}.json",
             f"entities/{video_id}.json",
+            f"motion/{video_id}.json",
             f"status/{video_id}.json",
             f"chat/{video_id}/history.json",
         ]

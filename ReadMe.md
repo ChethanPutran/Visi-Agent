@@ -13,9 +13,12 @@ the matching parts. It answers about one video or across several. Videos are pri
 - Lets you choose the provider and model for each task: Gemini, AIRouter or any OpenAI-compatible service.
 - Shows what each processing run did, including its model calls and tokens.
 - Measures its own quality on sample questions (the **Evaluation** tab).
+- Answers about your camera and microphone while they are running (the **Live** tab).
+- Calls a ball in or out, or checks that parts were placed in order, from a camera that stays still (the **Motion**
+  tab; experimental, on your machine only).
 
-Not built yet: questions about timing or order, comparing videos, tone of voice, live video, follow-up questions
-across videos, and any login. See [`TODO.md`](TODO.md) and the [known issues](docs/design/ISSUES.md).
+Not built yet: questions about timing or order, comparing videos, tone of voice, follow-up questions across videos,
+and any login. See [`TODO.md`](TODO.md) and the [known issues](docs/design/ISSUES.md).
 
 > There is no authentication. Run it on your own machine only; see [`SECURITY.md`](SECURITY.md).
 

@@ -14,13 +14,14 @@ let running = false; // this page is following a run
 let selected = null; // the past run being looked at: {run, results}; null shows the latest results
 
 function showTab(name) {
-    for (const view of ["chat", "evaluation", "settings", "people", "live"]) {
+    for (const view of ["chat", "evaluation", "settings", "people", "live", "motion"]) {
         document.getElementById(`${view}View`)?.classList.toggle("hidden", view !== name);
         document.getElementById(`${view}Tab`)?.classList.toggle("active", view === name);
     }
     if (name === "evaluation") loadEvaluation();
     if (name === "settings") loadModels();
     if (name === "people") listVideosToSearch();
+    if (name === "motion") openMotion();
 }
 
 function element(tag, text, className) {

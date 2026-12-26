@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 # Where the name to install differs from the name to import
-PACKAGES = {"cv2": "opencv-python-headless", "whisper": "openai-whisper", "faiss": "faiss-cpu",
+PACKAGES = {"yaml": "pyyaml", "cv2": "opencv-python-headless", "whisper": "openai-whisper", "faiss": "faiss-cpu",
             "multipart": "python-multipart", "pydantic_settings": "pydantic-settings", "botocore": "boto3",
             "starlette": "fastapi", "dotenv": "pydantic-settings"}
 

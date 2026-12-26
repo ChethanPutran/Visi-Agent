@@ -105,6 +105,7 @@ class Settings(BaseSettings):
     PINECONE_INDEX_NAME: Optional[str] = None
 
     # --- Chroma Configuration ---
+    MOTION_PACKS_DIR: str = ""  # the owner's own activity packs and plugins; its Python files are run
     CHROMA_EMBEDDING_MODEL: str = "all-MiniLM-L6-v2"  # embeds transcripts for search; the name is older than FAISS
 
     # --- S3 / Minio Configuration ---

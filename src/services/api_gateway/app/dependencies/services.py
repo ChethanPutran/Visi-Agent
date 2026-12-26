@@ -6,6 +6,7 @@ from src.services.llm_service.app.llm_service import LLMService
 from src.services.video_ingestion.app.handlers.video_service import VideoService
 from src.services.query_services.app.handlers.query_service import QueryService
 from src.services.query_services.app.handlers.evaluation_service import EvaluationService
+from src.services.motion.app.service import MotionService
 
 def get_video_service(request: Request) -> VideoService:
     return request.app.state.video_service
@@ -27,3 +28,6 @@ def get_live_service(request: Request) -> LiveService:
 
 def get_evaluation_service(request: Request) -> EvaluationService:
     return request.app.state.evaluation_service
+
+def get_motion_service(request: Request) -> MotionService:
+    return request.app.state.motion_service
