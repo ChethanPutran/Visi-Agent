@@ -113,8 +113,7 @@ files under `data/`. Nothing reaches a model without passing the privacy gate. T
 ## Development
 
 The rules for code, tests and commits are in [`AGENTS.md`](AGENTS.md), and the steps in
-[`CONTRIBUTING.md`](CONTRIBUTING.md). Run the tests with the command in section 2 of `AGENTS.md`, not plain `pytest`:
-some older tests do not work (ISS-0019). Tests never call a model.
+[`CONTRIBUTING.md`](CONTRIBUTING.md). Run the tests with `scripts/run_tests.sh`. Tests never call a model.
 
 ## License
 

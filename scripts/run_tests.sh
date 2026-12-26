@@ -1,3 +1,4 @@
-# pytest -v tests/test_services/mcp/test_video_agent.py
-# pytest -v tests/test_services/mcp/test_mcp_service.py
-pytest -v tests/test_services/mcp/test_mcp_service.py::test_mcp_service -x -s
+#!/bin/bash
+# Runs the tests. No model is called and nothing under data/ is touched. Extra arguments go to pytest.
+cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
+exec .venv/bin/python -B -m pytest tests "$@"

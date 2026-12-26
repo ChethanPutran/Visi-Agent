@@ -10,7 +10,6 @@ dependencies = [
     "Flask",
     "jinja2",
     "langchain",
-    "langchain-chroma",
     "langchain-community",
     "langchain-core",
     "langchain-google-genai",
