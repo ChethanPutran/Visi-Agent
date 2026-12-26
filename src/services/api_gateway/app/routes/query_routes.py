@@ -206,6 +206,8 @@ async def query_temporal_range(
             sources=result.get("sources", [])
         )
 
+    except NotImplementedError as e:
+        raise HTTPException(status_code=501, detail=str(e))
     except Exception as e:
         logger.error(f"Error in temporal query: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -236,6 +238,8 @@ async def compare_timeframes(
             sources=[]
         )
 
+    except NotImplementedError as e:
+        raise HTTPException(status_code=501, detail=str(e))
     except Exception as e:
         logger.error(f"Error in comparison query: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -260,6 +264,8 @@ async def search_video_content(
 
         return results
 
+    except NotImplementedError as e:
+        raise HTTPException(status_code=501, detail=str(e))
     except Exception as e:
         logger.error(f"Error searching content: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -281,6 +287,8 @@ async def get_query_suggestions(
             "suggestions": suggestions
         }
 
+    except NotImplementedError as e:
+        raise HTTPException(status_code=501, detail=str(e))
     except Exception as e:
         logger.error(f"Error getting suggestions: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
