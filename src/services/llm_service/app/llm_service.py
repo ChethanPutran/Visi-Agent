@@ -234,7 +234,7 @@ class LLMService:
         """Answer about a video: with the model if the gate allows it, otherwise by quoting the transcript."""
         if not video_id:
             return {"success": False, "error": "Select a video to ask about"}
-        if reply := small_talk.reply_to(question):
+        if reply := small_talk.reply_to(question) or small_talk.asked_before(question, chat_history):
             return {"success": True, "answer": reply}
         await self._require_searchable(video_id)
 
