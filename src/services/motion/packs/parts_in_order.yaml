@@ -1,13 +1,13 @@
 # Coloured parts put into a marked place in a set order. Not checked on real assembly footage.
 name: parts_in_order
 title: Parts placed in order
-version: 1
+version: 2
 description: Checks that a red, a green and then a blue part are put into the marked area, in that order.
 experimental: true
 targets:
-  - {name: red, detector: colour, settings: {low: [170, 120, 70], high: [8, 255, 255], min_area: 0.0005}}
-  - {name: green, detector: colour, settings: {low: [45, 120, 70], high: [80, 255, 255], min_area: 0.0005}}
-  - {name: blue, detector: colour, settings: {low: [105, 120, 70], high: [130, 255, 255], min_area: 0.0005}}
+  - {name: red, detector: colour, within: area, settings: {low: [170, 120, 70], high: [8, 255, 255], min_area: 0.0005}}
+  - {name: green, detector: colour, within: area, settings: {low: [45, 120, 70], high: [80, 255, 255], min_area: 0.0005}}
+  - {name: blue, detector: colour, within: area, settings: {low: [105, 120, 70], high: [130, 255, 255], min_area: 0.0005}}
 markings:
   - {name: area, kind: zone, ask: "Two opposite corners of the work area"}
 events:

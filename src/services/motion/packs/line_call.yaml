@@ -1,7 +1,7 @@
 # One ball, one marked line, a camera that does not move. Not checked against a referee's calls.
 name: line_call
 title: Ball in or out
-version: 1
+version: 2
 description: Calls each bounce in or out of a line you mark, and predicts the ball's path.
 experimental: true
 min_fps: 24
