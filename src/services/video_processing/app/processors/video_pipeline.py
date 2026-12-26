@@ -12,6 +12,7 @@ from src.services.video_processing.app.processors.text.summarizer import TextSum
 from .audio import sounds
 from .audio.transcriber import Transcriber
 from . import versions
+from .chunker import KEEP_TIME
 from src.shared.contracts.video_metadata import VideoMetadata
 from src.services.video_processing.app.contracts.schemas import ProcessingStage
 from src.shared.config.settings import settings
@@ -203,7 +204,7 @@ class VideoPipeline:
         # Faster + production-grade solution using ffmpeg
         process = await asyncio.create_subprocess_exec(
             "ffmpeg", "-i", video_path,
-            "-q:a", "0", "-map", "a",
+            "-q:a", "0", "-map", "a", *KEEP_TIME,
             audio_path, "-y",
             stdout=asyncio.subprocess.DEVNULL,
             stderr=asyncio.subprocess.DEVNULL

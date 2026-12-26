@@ -4,7 +4,7 @@ import re
 import tempfile
 from typing import Any, Callable, Dict, List, NamedTuple, Optional
 
-from src.services.video_processing.app.processors.chunker import SAME_CHUNK_DISTANCE, SAME_CHUNK_SECONDS, _run, distance
+from src.services.video_processing.app.processors.chunker import KEEP_TIME, SAME_CHUNK_DISTANCE, SAME_CHUNK_SECONDS, _run, distance
 from src.shared.contracts.chunks import Chunk, Track
 
 
@@ -92,7 +92,7 @@ def cut(video_path: str, start: float, end: float, folder: str) -> str:
     """The sound of one stretch of a video, as its own file."""
     path = f"{folder}/{start:.2f}.wav"
     _run("ffmpeg", "-v", "error", "-y", "-ss", f"{start:.3f}", "-t", f"{end - start:.3f}", "-i", video_path,
-         "-vn", "-ac", "1", "-ar", "16000", path)
+         "-vn", *KEEP_TIME, "-ac", "1", "-ar", "16000", path)
     return path
 
 
