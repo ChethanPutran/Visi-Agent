@@ -43,3 +43,8 @@ def test_packages_loaded_only_by_other_libraries_are_declared() -> None:
 def test_an_image_holds_none_of_the_owners_files() -> None:
     ignored = set((ROOT / ".dockerignore").read_text().split())
     assert {"data/", "logs/", "temp/", ".env*", ".venv/", ".git"} <= ignored
+
+
+def test_git_holds_none_of_the_owners_files() -> None:
+    ignored = set((ROOT / ".gitignore").read_text().split())
+    assert {"data/", "logs/", "temp/", ".venv/"} <= ignored  # temp/ holds live recordings

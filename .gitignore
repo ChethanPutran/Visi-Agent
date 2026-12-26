@@ -12,6 +12,7 @@ CLAUDE.md
 # Runtime output and generated files
 data/
 logs/
+temp/
 __pycache__/
 *.pyc
 *.egg-info/
