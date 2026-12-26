@@ -29,6 +29,7 @@ logger = get_logger(__name__)
 MAX_JOB_ATTEMPTS = 3
 INDEX_VERSION = 4  # raise when what is indexed changes, so that older indexes are built again
 NEIGHBOURS = 1  # transcript lines sent on each side of a match
+LIBRARY_CHAT = "_library"  # the chat about all videos is kept under this name; video IDs never look like it
 
 
 class NothingSaid(ValueError):
@@ -394,6 +395,21 @@ class VideoRepository:
         except ValueError:
             return False
 
+    async def _forget_in_library_chat(self, video_id: str) -> None:
+        """Take out the questions across videos whose answers used this one."""
+        name = f"chat/{LIBRARY_CHAT}/history.json"
+        if not await self.storage.file_exists(name):
+            return
+        with await self.storage.get_file(name) as file:
+            history = json.loads(file.read())
+        kept: list = []
+        for question, reply in zip(history[::2], history[1::2]):
+            if video_id not in reply.get("videos", []):
+                kept += [question, reply]
+        if len(kept) != len(history):
+            await self.storage.save_file(BytesIO(json.dumps(kept).encode("utf-8")), name)
+            await self.cache.delete(f"chat:{LIBRARY_CHAT}:history")
+
     async def delete_video_data(self, video_id: str) -> bool:
         """Delete all data belonging to exactly one video.
 
@@ -429,6 +445,7 @@ class VideoRepository:
         if not paths and not has_metadata and not self.catalogue.get_metadata(video_id):
             return False
 
+        await self._forget_in_library_chat(video_id)
         await self.vector_store.delete_all(video_id)
         for key in (f"video:{video_id}:status", f"video:{video_id}:metadata",
                     f"video:{video_id}:results", f"chat:{video_id}:history"):

@@ -28,6 +28,12 @@ logger = get_logger(__name__)
 router = APIRouter()
 
 
+@router.get("/history")
+async def get_library_history(query_service: QueryService = Depends(get_query_service)):
+    """The questions asked across videos, and their answers."""
+    return {"history": await query_service.get_library_history()}
+
+
 @router.get("/history/{video_id}")
 async def get_chat_history(
      video_id: str,

@@ -58,7 +58,7 @@ async function loadChatHistory(videoId) {
     container.innerHTML = '<div class="empty-state"><p><i class="fas fa-spinner fa-spin"></i> Loading history...</p></div>';
 
     try {
-        const response = await fetch(`${API_BASE}/query/history/${videoId}`);
+        const response = await fetch(`${API_BASE}/query/history${videoId ? `/${videoId}` : ""}`);
         const data = await response.json();
         if (videoId !== VIDEO_ID) return; // another chat is open now
 
@@ -73,11 +73,11 @@ async function loadChatHistory(videoId) {
                 const isAi = (msg.role === "assistant" || msg.role === "ai");
                 if (!isAi) asked = msg.content;
                 const recreated = msg.recreated !== undefined;
-                const shown = appendMessage(msg.frames && !recreated ? `From the frames: ${msg.content}` : msg.content, isAi);
+                const shown = appendMessage(msg.looked ? `From the frames: ${msg.content}` : msg.content, isAi);
                 if (recreated) {
                     showRecreation(shown.querySelector(".message-content"), msg.sources[0].video_id, msg.recreated, msg.content);
                 } else if (msg.sources) {
-                    showEvidence(shown.querySelector(".message-content"), msg.sources, msg.frames ? "" : asked);
+                    showEvidence(shown.querySelector(".message-content"), msg.sources, msg.looked ? "" : asked);
                 }
             });
         } else {
@@ -85,7 +85,7 @@ async function loadChatHistory(videoId) {
             container.innerHTML = `
                 <div class="empty-state">
                     <div class="icon-circle"><i class="fas fa-robot"></i></div>
-                    <p>No previous chat found for this video. Ask a question to start!</p>
+                    <p>${videoId ? "No previous chat found for this video. Ask a question to start!" : "Questions now search all videos."}</p>
                 </div>`;
         }
     } catch (error) {
@@ -190,6 +190,7 @@ async function restoreState() {
 
     const selected = localStorage.getItem("selectedVideo");
     if (ALL_VIDEOS.some(v => v.id === selected)) await selectVideo(selected);
+    else if (ALL_VIDEOS.length) await loadChatHistory(null);
 }
 
 function renderStatus(data) {
@@ -917,7 +918,7 @@ function resetChat() {
     }
     const chatTitle = document.querySelector(".header-info h2");
     if (chatTitle) chatTitle.innerText = "All videos";
-    document.getElementById("chatContainer").innerHTML = '<div class="empty-state"><p>Questions now search all videos.</p></div>';
+    loadChatHistory(null);
     renderLibrary();
 }
 

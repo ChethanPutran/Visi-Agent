@@ -21,7 +21,10 @@ Built as above, with these choices:
 - The list of videos used, left out or not yet processed is added to the answer by the program, not left to the model.
 - The gate refuses the call if any video in it is Private. It counts as one call, and each video sent is logged.
 - Video file names are sent with the excerpts, as labels.
-- No chat history is sent or saved. A mixed history could quote a video that is Private, so follow-up questions do not work yet.
+- The chat is kept on this computer. With a question go the last five exchanges that a model wrote, each only while every
+  video behind it is among those asked about and may still be sent (and is still Full, if it used what was seen). Quoted
+  answers are never sent. An answer also counts the videos of the history it was given. Deleting a video removes the
+  exchanges that used it.
 - If every video is Private, or the daily limit is used up, the matching excerpts are quoted and nothing is sent.
 
 Separate indexes make deletion simple. A shared index filtered by `video_id` is worth considering only with hundreds of videos.

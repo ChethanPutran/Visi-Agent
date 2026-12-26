@@ -22,7 +22,9 @@ from src.shared.storage.repository.catalogue import Catalogue
 from src.shared.storage.repository.video_repository import VideoRepository
 from tests.test_repo.test_evaluation import Words
 from tests.test_services.llm.test_gate import Model
-from tests.test_services.video.test_video_records import video
+from src.shared.storage.providers.blobs.local_storage import LocalStorageProvider
+from src.shared.storage.repository.chat_repository import ChatRepository
+from tests.test_services.video.test_video_records import LocalCache, video
 
 BREAD, BIKE, SECRET, NEW = (f"{n}0000000-0000-0000-0000-000000000000" for n in "1234")
 LINES = {BREAD: ["knead the bread dough", "bake the bread for an hour"],
@@ -45,7 +47,8 @@ def repo(tmp_path: Path) -> Repo:
         catalogue.save_metadata(video(video_id).model_copy(update={"filename": name}))
     for video_id in (BREAD, BIKE, NEW):
         catalogue.set_policy(video_id, VideoPolicy.TEXT)
-    return Repo(None, FaissVectorProvider(Words(), str(tmp_path / "vectors")), None, catalogue)
+    return Repo(LocalStorageProvider(str(tmp_path)), FaissVectorProvider(Words(), str(tmp_path / "vectors")),
+                LocalCache(str(tmp_path / "cache")), catalogue)
 
 
 @pytest.fixture
@@ -70,7 +73,7 @@ def client(repo: Repo, limit: int = 50) -> TestClient:
     llm = llm_service.LLMService(repo, mock=False, gate=OutboundGate(repo.catalogue, limit))
     app = FastAPI()
     app.include_router(router)
-    service = QueryService(llm, None)  # no chat repository: nothing may be read from or saved to it
+    service = QueryService(llm, ChatRepository(repo.storage, repo.cache))
     app.dependency_overrides[get_query_service] = lambda: service
     return TestClient(app)
 
@@ -139,3 +142,52 @@ def test_the_best_match_comes_first_whichever_video_it_is_in(repo: Repo) -> None
 def test_requests_that_cannot_be_answered(repo: Repo, sent: list, video_ids: list, status: int) -> None:
     assert ask(client(repo), *video_ids).status_code == status
     assert sent == []
+
+
+def test_a_follow_up_carries_the_earlier_exchange(repo: Repo, sent: list) -> None:
+    api = client(repo)
+    ask(api, BREAD, BIKE)
+    ask(api, BREAD, BIKE, question="and how long for that")
+    assert "how do I bake bread" in sent[1] and "Knead it, then bake it." in sent[1]
+    assert "Videos used" not in sent[1]  # the list under an answer is not part of it
+    history = api.get("/history").json()["history"]
+    assert [m["content"] for m in history if m["role"] == "user"] == ["how do I bake bread", "and how long for that"]
+
+
+def test_asking_what_was_asked_last_needs_no_model(repo: Repo, sent: list) -> None:
+    api = client(repo)
+    ask(api, BREAD)
+    assert "how do I bake bread" in ask(api, BREAD, question="what did I just ask").json()["answer"]
+    assert len(sent) == 1
+    assert len(api.get("/history").json()["history"]) == 4  # kept, so that a reload shows it
+
+
+def test_an_answer_is_not_sent_again_once_its_video_is_private(repo: Repo, sent: list) -> None:
+    api = client(repo)
+    ask(api, BREAD, question="how long is the bread baked")
+    repo.catalogue.set_policy(BREAD, VideoPolicy.PRIVATE)
+    ask(api, BREAD, BIKE, question="oil the bike chain")
+    assert "how long is the bread baked" not in sent[1] and "bread" not in sent[1]
+
+
+def test_quoted_transcripts_are_never_part_of_the_history(repo: Repo, sent: list) -> None:
+    api = client(repo)
+    ask(api, SECRET, question="what is the recipe")  # answered by quoting, on this computer
+    ask(api, BREAD, SECRET)
+    assert len(sent) == 1 and "honey" not in sent[0] and "what is the recipe" not in sent[0]
+
+
+def test_history_about_videos_not_asked_about_stays_out(repo: Repo, sent: list) -> None:
+    api = client(repo)
+    ask(api, BREAD, question="how long is the bread baked")
+    ask(api, BIKE, question="oil the bike chain")
+    assert "bread" not in sent[1]
+
+
+def test_deleting_a_video_removes_what_was_said_about_it(repo: Repo, sent: list) -> None:
+    api = client(repo)
+    ask(api, BREAD, question="how long is the bread baked")
+    ask(api, BIKE, question="oil the bike chain")
+    asyncio.run(repo._forget_in_library_chat(BREAD))
+    history = api.get("/history").json()["history"]
+    assert [m["content"] for m in history if m["role"] == "user"] == ["oil the bike chain"]
