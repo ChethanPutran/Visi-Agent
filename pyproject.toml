@@ -9,6 +9,7 @@ dependencies = [
     "fastapi",
     "Flask",
     "jinja2",
+    "pyyaml",
     "langchain",
     "langchain-community",
     "langchain-core",

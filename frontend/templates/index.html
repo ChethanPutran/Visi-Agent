@@ -37,6 +37,7 @@
             <button id="settingsTab" class="tab" onclick="showTab('settings')">Settings</button>
             <button id="peopleTab" class="tab" onclick="showTab('people')">People</button>
             <button id="liveTab" class="tab" onclick="showTab('live')">Live</button>
+            <button id="motionTab" class="tab" onclick="showTab('motion')">Motion</button>
         </nav>
 
         <section id="evaluationView" class="card hidden">
@@ -129,6 +130,28 @@
                 <button class="btn-primary" onclick="searchFaces()">Find enrolled people</button>
             </div>
             <div id="faceResults" class="face-results"></div>
+        </section>
+
+        <section id="motionView" class="card hidden">
+            <p class="eval-expected">Judge what moves in a video from a camera that stays still. This runs on this computer only:
+                no language model, nothing sent. The activities are experimental and not checked against a referee.</p>
+            <div class="eval-controls">
+                <label>Activity <select id="motionPack" onchange="chooseMotionPack()"></select></label>
+                <label>Video <select id="motionVideo" onchange="chooseMotionPack(); showMotionPicture()"></select></label>
+                <label>From second <input id="motionStart" type="number" min="0" step="0.1" value="0" onchange="showMotionPicture()"></label>
+                <label>To second <input id="motionEnd" type="number" min="0" step="0.1" placeholder="the end"></label>
+            </div>
+            <p id="motionAbout" class="eval-expected"></p>
+            <p id="motionAsk" class="eval-message" role="status"></p>
+            <div id="motionStage" class="motion-stage">
+                <img id="motionPicture" alt="The picture to mark" draggable="false" onclick="markMotion(event)">
+                <svg id="motionDrawing" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"></svg>
+            </div>
+            <div class="eval-controls">
+                <button id="motionRun" class="btn-primary" onclick="runMotion()" disabled>Judge</button>
+                <button class="btn-small" onclick="chooseMotionPack()">Mark again</button>
+            </div>
+            <div id="motionResults"></div>
         </section>
 
         <section id="liveView" class="card hidden">
@@ -288,6 +311,7 @@
     <script src="/static/js/settings.js"></script>
     <script src="/static/js/people.js"></script>
     <script src="/static/js/live.js"></script>
+    <script src="/static/js/motion.js"></script>
     <script src="/static/js/handsfree.js"></script>
 </body>
 </html>

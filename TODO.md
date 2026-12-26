@@ -68,6 +68,11 @@ Requirements are never removed; work that does not fit this project stays under 
 ## Future work
 17. [x] Live video, R12, and hands-free voice, R17 ([D07](docs/design/d07-live-and-motion.md)). Still to do: a real camera
     and microphone, overlapping pieces, network cameras.
-18. [ ] Tracking and fault detection, R15.
+18. [ ] Tracking and fault detection, R15 ([D07](docs/design/d07-live-and-motion.md)).
+    - [x] Engine for activity packs with plugins, two packs and the Motion tab.
+    - [ ] Check the calls against clips a referee or coach has labelled; until then the packs stay experimental.
+    - [ ] Calibration to real distances, pose detection, and detectors trained for an activity.
 19. [ ] Trajectory prediction, R14.
+    - [x] Predict the path in the picture and measure its error on each run.
+    - [ ] Measure the error on real footage.
 20. [ ] Live work assistant, R20.

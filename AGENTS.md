@@ -36,6 +36,7 @@ src/services/video_ingestion/     upload, queue, status, deletion
 src/services/video_processing/    ffmpeg audio, Whisper, frames, summary, chunks
 src/services/llm_service/         agent, prompts, search tool, outbound gate, the only model calls
 src/services/query_services/      ask and chat history; other queries are stubs
+src/services/motion/              activity packs: detect, track, predict and judge; no model calls
 src/shared/                       settings, logging, storage (base interfaces, providers, factories, repository)
 frontend/                         Flask page; static/js/app.js calls the API
 data/, logs/                      runtime output; never commit new files here

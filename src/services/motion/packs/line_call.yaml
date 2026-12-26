@@ -1,0 +1,23 @@
+# One ball, one marked line, a camera that does not move. Not checked against a referee's calls.
+name: line_call
+title: Ball in or out
+version: 1
+description: Calls each bounce in or out of a line you mark, and predicts the ball's path.
+experimental: true
+min_fps: 24
+motion: ballistic
+horizon: 0.5
+targets:
+  - name: ball
+    detector: moving
+markings:
+  - {name: line, kind: line, ask: "Two ends of the line"}
+  - {name: inside, kind: point, ask: "A spot on the in side of the line"}
+events:
+  - {name: bounce, kind: bounce, target: ball}
+rules:
+  - name: line
+    kind: position
+    at: bounce
+    says: {fault: Out, "no fault": In, "can't tell": "Too close to call"}
+    settings: {line: line, inside: inside}

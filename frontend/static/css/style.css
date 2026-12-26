@@ -1042,3 +1042,14 @@ body {
 .live-said p { margin: 0 0 2px; }
 .live-asked { font-weight: 600; margin-bottom: 2px; }
 .live-answer { white-space: pre-wrap; margin-top: 0; }
+
+.motion-stage { position: relative; max-width: 960px; }
+.motion-stage img { display: block; width: 100%; cursor: crosshair; }
+.motion-stage svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.motion-stage svg * { fill: none; stroke-width: 2px; vector-effect: non-scaling-stroke; stroke-linecap: round; }
+.motion-mark { stroke: #ffd400; }
+.motion-track { stroke: #2563eb; }
+.motion-predicted { stroke: #ffffff; stroke-dasharray: 6 4; }
+.motion-event { stroke: #dc2626; stroke-width: 10px !important; }
+.motion-point { stroke-width: 10px !important; }
+#motionView .eval-expected { margin: 0 0 12px; }

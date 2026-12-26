@@ -2,7 +2,8 @@
 
 Purpose: keep the design for the future-work requirements (R12, R14, R15, R20).
 
-Status: live video from the computer’s camera built (step 17); motion analysis and the work assistant are future work
+Status: live video from the computer’s camera built (step 17); motion analysis built and experimental (steps 18 and 19);
+the work assistant is future work
 
 ## Live video (R12)
 
@@ -39,7 +40,21 @@ For low-latency conversation about a camera feed, evaluate Google’s Gemini Liv
 
 ## Trajectory prediction and fault detection (R14, R15)
 
-**Future work.** Not part of releases 1 to 3.
+**As built (steps 18 and 19).** The **Motion** tab, `src/services/motion` and `/api/v1/motion`. Experimental: tested only
+on drawn clips, not against a referee’s or coach’s labels. Nothing is sent anywhere and no language model is used.
+
+- A pack is a YAML file: targets and their detectors, what the user marks, events, rules, the motion model and the lowest
+  frame rate. Two are built in: `line_call` (a ball bouncing in or out) and `parts_in_order` (coloured parts placed in a
+  marked area in a set order).
+- Detectors (`colour`, `moving`), motion models (`ballistic`, `straight`), events (`bounce`, `arrives`) and rules
+  (`position`, `threshold`, `sequence`, `duration`) are registered by name. The owner’s own packs and plugins go in
+  `MOTION_PACKS_DIR`; its Python files are run.
+- Each verdict is fault, no fault or can’t tell, with its reason, time and pack version. Nothing is judged if the frame
+  rate is too low or the camera moved.
+- Prediction reports how far the expected path was from the seen one, 0.1, 0.25 and 0.5 seconds ahead.
+- Limits: everything is measured in the picture, with no calibration to real distances, so there are no heights or speeds
+  in metres. A line call assumes the ball touches the floor where it turns upward, which needs a view that shows that
+  turn. One object a detector; no pose detection; at most 60 seconds a run; recorded videos only.
 
 Specialised vision tools measure the motion and the language model explains the results. One general pipeline serves many activities, but each activity needs its own definition of correct.
 

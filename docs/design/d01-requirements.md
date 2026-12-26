@@ -29,8 +29,8 @@ Duplicate detection (R5) and multi-video questions (R8) are built, and visual qu
 | R11 | Recreate tables, images and diagrams shown in a video | Release 2; built as a button under an answer's parts, tried on the test videos |
 | R12 | Work with live video | Built for the computer’s own camera, tried with a browser’s test camera and a recorded voice |
 | R13 | Find an item shown in a video, such as a dress, online | Release 3; built as a box drawn on the picture that gives shop search links, tried on a drawn test clip |
-| R14 | Predict how an object, such as a ball, will move | Future work |
-| R15 | Find faults in a performance, such as a foul or poor technique | Future work |
+| R14 | Predict how an object, such as a ball, will move | Built in the Motion tab, in picture coordinates, tried on drawn clips only |
+| R15 | Find faults in a performance, such as a foul or poor technique | Built as activity packs (ball in or out, parts in order), experimental: not checked against a referee |
 | R16 | Answer who, what, where, when, why and how about events, naming the source | Release 2; built as a checkbox on questions, tried on the test videos |
 | R17 | Ask questions by voice while watching | Release 2 for push-to-talk, and hands-free with a wake word, both tried with recorded or synthesised voice, not a real microphone |
 | R18 | Check whether a person in a video is in a private face database, without sending data to an LLM | Release 3; built in the People tab, error rates measured on still photos, not on video |
@@ -39,4 +39,4 @@ Duplicate detection (R5) and multi-video questions (R8) are built, and visual qu
 
 **Constraint:** testing must not spend the owner’s Gemini key without permission. Use a stand-in model for automated tests.
 
-**Why some are future work:** R12 and R20 need continuous processing that this machine probably cannot sustain with local vision. R14 and R15 need their own models, camera calibration and labelled footage. The architecture leaves room for all four.
+**Why some are future work:** R12 and R20 need continuous processing that this machine probably cannot sustain with local vision. R14 and R15, beyond what is built, need their own models, camera calibration and labelled footage. The architecture leaves room for all four.
