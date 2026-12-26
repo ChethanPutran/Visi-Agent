@@ -11,4 +11,4 @@ def query():
     return render_template("query.html")
 
 if __name__ == "__main__":
-    app.run(debug=True, port=5000)
+    app.run(port=5000)  # the debugger can run code, so it is on only if FLASK_DEBUG asks

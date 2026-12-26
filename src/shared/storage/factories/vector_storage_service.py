@@ -15,7 +15,6 @@ def _load_embeddings():
 
 
 class VectorStoreProviders:
-    CHROMA="chroma"
     PINECONE="pinecone"
     FAISS="faiss"
     LOCLAL="local"
@@ -35,13 +34,6 @@ class VectorStoreService:
             self._provider = FaissVectorProvider(
                 embedding_model=LazyEmbeddings(_load_embeddings),
                 persist_directory=settings.VECTOR_DB_PATH
-            )
-        elif provider == VectorStoreProviders.CHROMA:
-            from src.shared.storage.providers.vector.chroma_provider import ChromaVectorProvider
-            self._provider = ChromaVectorProvider(
-                embedding_model=settings.CHROMA_EMBEDDING_MODEL,
-                collection_name=settings.CHROMA_COLLECTION_NAME,
-                persist_directory=settings.CHROMA_PERSISTENT_DIR
             )
         elif provider == VectorStoreProviders.PINECONE:
             assert settings.PINECONE_INDEX_NAME and settings.PINECONE_API_KEY and settings.PINECONE_ENVIRONMENT, "Pinecone settings must be configured"

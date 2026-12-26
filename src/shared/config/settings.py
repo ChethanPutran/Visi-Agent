@@ -35,7 +35,6 @@ class QueueProviders(str, Enum):
 class VectorDBType(str, Enum):
     FAISS = "faiss"
     PINECONE = "pinecone"
-    CHROMA = "chroma"
     QDRANT = "qdrant"
     WEAVIATE = "weaviate"
 
@@ -106,9 +105,7 @@ class Settings(BaseSettings):
     PINECONE_INDEX_NAME: Optional[str] = None
 
     # --- Chroma Configuration ---
-    CHROMA_PERSISTENT_DIR: str = "./data/chroma"
-    CHROMA_COLLECTION_NAME: str = "default_collection"
-    CHROMA_EMBEDDING_MODEL: str = "all-MiniLM-L6-v2" # This is a common sentence transformer model, adjust as needed
+    CHROMA_EMBEDDING_MODEL: str = "all-MiniLM-L6-v2"  # embeds transcripts for search; the name is older than FAISS
 
     # --- S3 / Minio Configuration ---
     S3_ENDPOINT: Optional[str] = None

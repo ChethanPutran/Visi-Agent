@@ -1,37 +1,28 @@
 #!/bin/bash
+# Stops this project's API and page, and empties its temporary folder. Nothing else on the machine is touched.
 
-echo "Starting Environment Cleanup for Video Analytics Project..."
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 
-# 1. Kill any existing Uvicorn or FastAPI processes
-echo "Stopping Python/Uvicorn processes..."
-pkill -9 -f "uvicorn" || echo "No uvicorn processes found."
-pkill -9 -f "main.py" || echo "No main.py processes found."
+# This project's programs: started from its folder, running main.py or frontend/app.py
+ours=()
+for process in /proc/[0-9]*; do
+    [ "$(readlink "$process/cwd" 2>/dev/null)" = "$root" ] || continue
+    if tr '\0' '\n' < "$process/cmdline" 2>/dev/null | grep -qE '(^|/)(main\.py|frontend/app\.py|video-api)$'; then
+        ours+=("${process#/proc/}")
+    fi
+done
 
-# 2. Kill zombie FFmpeg processes (from audio extraction)
-echo "Cleaning up FFmpeg zombies..."
-pkill -9 ffmpeg || echo "No ffmpeg processes found."
+# And what they started, such as ffmpeg
+for pid in "${ours[@]}"; do
+    for child in $(cat /proc/"$pid"/task/*/children 2>/dev/null); do ours+=("$child"); done
+done
 
-# 3. Clear Leaked Semaphores (IPC)
-# This finds semaphores owned by the current user and removes them
-echo "Clearing leaked IPC semaphores..."
-IPCS_S=$(ipcs -s | awk -v user=$(whoami) '$3==user {print $2}')
-if [ -z "$IPCS_S" ]; then
-    echo "No leaked semaphores found."
+if [ ${#ours[@]} -eq 0 ]; then
+    echo "Nothing of this project is running."
 else
-    for id in $IPCS_S; do
-        ipcrm -s $id
-        echo "Removed semaphore ID: $id"
-    done
+    echo "Stopping: ${ours[*]}"
+    kill "${ours[@]}" 2>/dev/null
 fi
 
-# 4. Clean up temporary files
-echo "Cleaning temp/data directories..."
-rm -rf ./temp/*
-# Be careful with this line if you want to keep your uploaded videos
-# rm -rf ./data/videos/* # 5. Reset Redis (if using Redis cache)
-if command -v redis-cli &> /dev/null; then
-    echo "Flushing Redis cache..."
-    redis-cli FLUSHALL
-fi
-
-echo "Cleanup Complete. Your environment is fresh!"
+rm -rf "$root"/temp/*
+echo "Temporary files removed."

@@ -1,45 +1,27 @@
+"""A processed video is loaded once into a session; one that is not processed is refused."""
+import asyncio
+
+import pytest
+
+from src.services.llm_service.app import llm_service
+from src.services.llm_service.app.gate import OutboundGate
+from tests.test_services.llm.test_multi_video import BREAD, SECRET, Repo, repo, sent  # noqa: F401  (fixtures)
 
 
-from src.shared.storage.providers.cache.redis_cache import CacheService
-from src.shared.logging.logger import get_logger
+def test_loading_a_video(repo: Repo, sent: list, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
+    async def transcript(video_id: str, format: str = "json") -> dict | None:
+        if video_id != BREAD:
+            return None
+        return {"text": "Knead the dough.", "segments": [{"start": 0, "end": 4, "text": "Knead the dough."}]}
 
-logger = get_logger(__name__)
+    monkeypatch.setattr(repo, "get_transcript", transcript)
+    llm = llm_service.LLMService(repo, mock=False, gate=OutboundGate(repo.catalogue, 9))
 
+    async def run() -> tuple:
+        return await llm.load_video(BREAD), await llm.load_video(BREAD), await llm.load_video(SECRET)
 
-def test_video_service():
-    from src.services.video_ingestion.app.handlers.video_service import VideoService
-    from src.services.llm_service.app.llm_service import MCPManager
-    from src.shared.storage.factories.blob_storage_service import StorageService
+    first, again, unprocessed = asyncio.run(run())
 
-    store = StorageService("local")
-    mcp = MCPManager(store, model="google")
-
-
-async def test_mcp_service():
-    from src.shared.storage.factories.blob_storage_service import StorageService
-    from src.services.llm_service.app.llm_service import MCPManager
-
-    store = StorageService("local")
-    mcp = MCPManager(store, model="google")
-
-    TEST_VIDEO_ID = "59dd53dc-6916-4706-8ca1-6328b852bbdb"
-    res = await mcp.load_video(TEST_VIDEO_ID)
-    logger.info(f"Load Video Result: {res}")
-
-    print(mcp.list_sessions())
-
-# async def test_video_service():
-#     video_path = "data/videos/test_video.mp4"
-
-        
-#     ss = StorageService("local")
-#     mcp = MCPManager(ss,model="google")
-#     mcp.analyze_frames_batch('1',
-#                              [])
-#     logger.info(f"Transcription Result: {res["text"]}")
-#     assert res is not None
-
-
-if __name__ == "__main__":
-    test_mcp_service()
-    
+    assert first["success"] and again["success"] and "already loaded" in again["message"]
+    assert not unprocessed["success"] and "not fully processed" in unprocessed["error"]
+    assert list(llm.sessions) == [BREAD] and sent == []
