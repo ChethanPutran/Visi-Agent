@@ -23,6 +23,7 @@ class Part(BaseModel):
 
 class Target(Part):
     detector: str
+    within: str = ""  # a marked zone: the target is looked for only there
 
 
 class Marking(BaseModel):
@@ -66,6 +67,8 @@ class Pack(BaseModel):
     def everything_named_exists(self) -> "Pack":
         for target in self.targets:
             DETECTORS.check(target.detector)
+            if target.within and not any(m.name == target.within and m.kind == "zone" for m in self.markings):
+                raise ValueError(f"Target '{target.name}' is looked for within '{target.within}', which is not a zone")
         if self.motion:
             MOTIONS.check(self.motion)
         targets = {t.name for t in self.targets}

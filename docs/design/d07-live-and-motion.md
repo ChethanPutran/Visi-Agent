@@ -52,6 +52,10 @@ on drawn clips, not against a referee’s or coach’s labels. Nothing is sent a
 - Each verdict is fault, no fault or can’t tell, with its reason, time and pack version. Nothing is judged if the frame
   rate is too low or the camera moved.
 - Prediction reports how far the expected path was from the seen one, 0.1, 0.25 and 0.5 seconds ahead.
+- Checked further on 2026-12-26 with generated clips (48 bounces a condition: noise, motion blur, dim ball, flicker,
+  another mover, shadow) and no wrong call once shadows were left out. On one openly licensed real video of a ball thrown
+  by hand, the movement detector missed the bounce because the hand moved too; tracking the ball by its colour found it.
+  So the line call needs the ball to be the only large thing moving.
 - Limits: everything is measured in the picture, with no calibration to real distances, so there are no heights or speeds
   in metres. A line call assumes the ball touches the floor where it turns upward, which needs a view that shows that
   turn. One object a detector; no pose detection; at most 60 seconds a run; recorded videos only.

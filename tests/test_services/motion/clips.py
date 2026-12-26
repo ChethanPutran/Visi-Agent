@@ -41,11 +41,15 @@ def bouncing(land_x: float, land_y: float = 300, at: float = 0.62, speed: float 
     return where
 
 
-def ball(path: Path, land_x: float, fps: float = 30, **motion: float) -> str:
+def ball(path: Path, land_x: float, fps: float = 30, shadow: bool = False, **motion: float) -> str:
     where = bouncing(land_x, **motion)
+    land_floor = int(motion.get("land_y", 300))
 
     def draw(frame: np.ndarray, t: float) -> None:
         x, y = where(t)
+        if shadow:  # under the ball and moving away from it as it rises, as a lamp to one side casts
+            cv2.ellipse(frame, (round(x + 0.25 * (land_floor - RADIUS - y)), land_floor), (11, 4), 0, 0, 360,
+                        (43, 43, 43), -1)
         cv2.circle(frame, (round(x * 16), round(y * 16)), RADIUS * 16, (30, 230, 240), -1, cv2.LINE_AA, 4)
 
     return write(path, 1.2, fps, draw)

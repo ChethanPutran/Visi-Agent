@@ -48,9 +48,15 @@ def analyse(path: str, pack: Pack, markings: Dict[str, List[List[float]]], start
         background = np.median(np.stack(samples), axis=0).astype(np.uint8)
         finders = {t.name: DETECTORS[t.detector](t.settings, background) for t in pack.targets}
         tracks: Dict[str, List[Sample]] = {t.name: [] for t in pack.targets}
+        zones = {t.name: _outside(markings[t.within], size) for t in pack.targets if t.within}
+        blank = {t.name: background if t.detector == "moving" else np.zeros_like(background)
+                 for t in pack.targets if t.within}
         for number, frame in _frames(video, first, last, size):
             for name, find in finders.items():
-                tracks[name].append(Sample(number / fps, find(frame)))
+                seen = frame
+                if name in zones:  # blank outside: black for a colour, the still picture for movement
+                    seen = np.where(zones[name], blank[name], frame)
+                tracks[name].append(Sample(number / fps, find(seen)))
     finally:
         video.release()
 
@@ -98,6 +104,14 @@ def analyse(path: str, pack: Pack, markings: Dict[str, List[List[float]]], start
             "path": [[t, *fraction(x, y)] for t, x, y in path_ahead["points"]] if path_ahead else [],
         }
     return report
+
+
+def _outside(corners: List[List[float]], size: tuple) -> np.ndarray:
+    """The part of the picture outside a zone, given by two opposite corners as fractions."""
+    (x1, x2), (y1, y2) = (sorted(int(point[axis] * size[axis]) for point in corners) for axis in (0, 1))
+    mask = np.ones((size[1], size[0], 1), bool)
+    mask[y1:y2 + 1, x1:x2 + 1] = False
+    return mask
 
 
 def _frames(video: Any, first: int, last: int, size: tuple):
