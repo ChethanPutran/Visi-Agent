@@ -28,6 +28,7 @@ dependencies = [
     "python-multipart",
     "redis",
     "sentence-transformers",
+    "setproctitle",
     "torch",
     "transformers",
     "uvicorn",
