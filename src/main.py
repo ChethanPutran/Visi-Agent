@@ -4,9 +4,11 @@ from src.shared.config.settings import settings
 
 def run_api():
     import uvicorn
+    from setproctitle import setproctitle
     from src.shared.config.logging_config import setup_logging
 
     setup_logging(settings.LOG_LEVEL.value)
+    setproctitle("visi-agent-backend")  # so it can be told apart from other Python programs
 
     uvicorn.run(
         "src.services.api_gateway.app.main:app",
