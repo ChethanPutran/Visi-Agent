@@ -8,7 +8,7 @@ Requirements are never removed; work that does not fit this project stays under 
 
 ## Owner actions
 - [ ] Turn on the commit check in each clone: `git config core.hooksPath .githooks && git config commit.template .gitmessage`.
-- [ ] Turn on private vulnerability reporting on GitHub; `SECURITY.md` relies on it.
+- [x] Turn on private vulnerability reporting on GitHub; `SECURITY.md` relies on it.
 - [ ] Set the daily model call limit, the longest video and the languages to support ([D09](docs/design/d09-roadmap.md)).
   The limit can now be set in the Settings tab; the other two are open.
 - [x] Run the evaluation with all four sample videos set to Full (20 of 34 passed, judge correctness 0.61; 2026-12-25).
@@ -52,7 +52,7 @@ Requirements are never removed; work that does not fit this project stays under 
 15. [x] Private face matching, R18 ([D06](docs/design/d06-people-and-entities.md)): the People tab, this computer only,
     behind a passphrase. Error rates measured on still photos; still to do: on video of consenting people.
 16. [x] Entity memory, R19 ([D06](docs/design/d06-people-and-entities.md)): places and distinctive objects are recognised
-    across videos. Still to do: limits checked on real footage.
+    across videos. Limits checked on fixed-camera footage (D06). Still to do: other viewpoints and lighting.
 
 ## Added outside the roadmap
 - [x] Evaluation tab with retrieval measures, a judge model, cost, saved results and run history (PRs #10, #11); runs that
