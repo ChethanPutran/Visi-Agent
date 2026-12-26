@@ -50,7 +50,8 @@ The video itself must also stay local. Matching runs only on videos with the Pri
 
 **Safeguards**
 
-- Download models in advance and verify the component works with the network blocked.
+- Download models in advance and verify the component works with the network blocked. Checked on 2026-12-26 by tracing
+  system calls while enrolling and matching a drawn face: the component opened no network connection.
 - Keep names, matches and face crops out of prompts, logs and git. Current logs are tracked in git at debug level, so fix that first.
 - Restrict who can search, keep an audit record, and delete embeddings when a profile is removed.
 - Side views, masks, blur and small faces cause errors, and error rates can differ between groups. No match does not prove absence.
@@ -74,11 +75,16 @@ The system keeps a memory of entities across videos, so a user can ask “do we 
   the video removes them.
 - The answer is likely match, not sure or not seen, with both frames. Plain pictures are not compared.
 - A name the user gives a place is used for later likely matches, and can be changed or removed.
-- The limits (0.90 likely, 0.75 not sure) come from the drawn test clips, not real footage.
+- The limits (0.90 likely, 0.75 not sure) came from the drawn test clips. Checked on 2026-12-26 on openly licensed
+  footage (parts of five fixed-camera videos, and cropped, tilted and darkened copies): of 22 pairs showing the same
+  place, 20 were likely matches and 2 not sure; all 134 pairs of different places scored below 0.50. The limits stay.
+  Not checked: the same place filmed from a clearly different position, or in other light or another season.
 - **Seen this object before?** takes a box drawn on the picture and looks for its fine details (SIFT) in the scenes of
   the other videos, keeping those that agree on one placement, and outlines where it is. 25 agreeing details is a likely
   match and 15 not sure, set from drawn labels. Plain things cannot be matched, and identical products cannot be told
-  apart. Nothing is saved, so each search reads the videos again.
+  apart. Nothing is saved, so each search reads the videos again. On the same footage, boxing 72 parts of the frames:
+  none of 741 searches in other places gave a hit, and every hit in the same place was in the right spot (61 of 123
+  searches found it; the rest include parts cropped away, things that moved and plain areas).
 - **Future work:** detecting entities during processing, and merging or splitting entries. Named things are already found by searching what is said and
   shown; people only through private face matching.
 
