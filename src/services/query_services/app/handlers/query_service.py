@@ -10,6 +10,8 @@ from src.services.llm_service.app.llm_service import LLMService, UnknownVideo
 
 logger = get_logger(__name__)
 
+NOT_BUILT = "This kind of query is not built yet (ISS-0014). Ask your question with /api/v1/query/ask."
+
 class QueryService:
     """Service for handling query operations"""
 
@@ -157,7 +159,7 @@ class QueryService:
                                    end_time: float,
                                    detail_level: str
                                    ):
-        return {}
+        raise NotImplementedError(NOT_BUILT)
 
     async def compare_timeframes(
         self,
@@ -165,7 +167,7 @@ class QueryService:
         timeframe1: tuple,
         timeframe2: tuple
     ):
-        return {}
+        raise NotImplementedError(NOT_BUILT)
 
     async def search_content(
         self,
@@ -175,10 +177,10 @@ class QueryService:
         limit: int,
         threshold: float
     ):
-        return {}
+        raise NotImplementedError(NOT_BUILT)
 
     async def get_query_suggestions(self, video_id: str):
-        return {}
+        raise NotImplementedError(NOT_BUILT)
 
     async def query_multiple_videos(self, video_ids: List[str], question: str,
                                     cite: bool = False) -> Dict[str, Any]:
