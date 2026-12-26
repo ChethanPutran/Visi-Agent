@@ -4,7 +4,7 @@ from typing import Any, Dict, List, Tuple
 
 import numpy as np
 
-from src.services.video_processing.app.processors.chunker import _run
+from src.services.video_processing.app.processors.chunker import KEEP_TIME, _run
 from src.shared.config.settings import settings
 from src.shared.logging.logger import get_logger
 from src.shared.model_cache import load_offline_first, model_folder
@@ -52,7 +52,7 @@ def _classify(window: np.ndarray) -> Dict[str, float]:
 
 def heard(video_path: str) -> List[Dict[str, Any]]:
     """The sounds other than speech, as {start, end, sounds}. Neighbouring stretches with the same ones are joined."""
-    raw = _run("ffmpeg", "-v", "error", "-i", video_path, "-vn", "-ac", "1", "-ar", str(SAMPLE_RATE),
+    raw = _run("ffmpeg", "-v", "error", "-i", video_path, "-vn", *KEEP_TIME, "-ac", "1", "-ar", str(SAMPLE_RATE),
                "-f", "s16le", "-")
     samples = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768
     size = WINDOW_SECONDS * SAMPLE_RATE

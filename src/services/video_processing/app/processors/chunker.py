@@ -37,6 +37,10 @@ SOUND_SLICES, SOUND_BANDS = 17, 9
 HASH_SIZE = 8
 
 
+# Silence goes where the sound has gaps. Without it they are dropped, and every time after one is too early
+KEEP_TIME = ("-af", "aresample=async=1:first_pts=0")
+
+
 def build_chunks(video_path: str) -> List[Chunk]:
     """All tracks of a video. A video without sound has only picture chunks."""
     if not Path(video_path).is_file():
@@ -120,7 +124,7 @@ def _cut_points(scores: np.ndarray, candidates: List[int], shortest: int, longes
 
 
 def _samples(video_path: str) -> np.ndarray:
-    raw = _run("ffmpeg", "-v", "error", "-i", video_path, "-vn", "-ac", "1", "-ar", str(SAMPLE_RATE),
+    raw = _run("ffmpeg", "-v", "error", "-i", video_path, "-vn", *KEEP_TIME, "-ac", "1", "-ar", str(SAMPLE_RATE),
                "-f", "s16le", "-")
     return np.frombuffer(raw, dtype=np.int16).astype(np.float32)
 

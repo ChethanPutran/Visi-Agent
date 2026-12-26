@@ -76,3 +76,6 @@ wording (changed, different, edited, new or previous version), not by a `compare
 not call tools reliably. Only the last replaced version is compared.
 
 The change type is `modified`, `added` or `removed`. A `compare_versions` tool supplies this record to the model, and the app fetches it directly for change questions. Ignore punctuation and capitals when comparing speech. Without frame descriptions, report that the picture changed but not how.
+
+Tried on 2026-12-26 with a generated spoken video that had a sentence cut, one added and one re-voiced: the stitched
+transcript and the reported changes matched the edit. Real edited footage is still untried.
